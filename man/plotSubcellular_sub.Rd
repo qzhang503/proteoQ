@@ -79,8 +79,13 @@ overwrite the order specified by the combination of \code{col_order} and
 
 \item{tie_method}{The method to handle ties.}
 
-\item{qt}{The quantile of localization score for thresholding subcellular
-compartment specificity. The default is to use median.}
+\item{qt}{The quantile of protein localization scores within a leading
+subcellular compartment for thresholding subcellular compartment
+specificity.}
+
+\item{prob_co}{A default probability cut-off between high and low probability
+profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
+both} in supervised learning.}
 
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}

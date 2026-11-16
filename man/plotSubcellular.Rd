@@ -32,6 +32,8 @@ plotSubcellular(
   type_supervision = "both",
   qt = 0.5,
   prob_co = 0.2,
+  method_prob_co = c("static", "dynamic"),
+  threshold = 0.33,
   make_plot = TRUE,
   theme = NULL,
   ...
@@ -107,8 +109,21 @@ of \code{df} and \code{df2}.}
 \item{filename}{A representative file name to outputs. By default, it will be
 determined automatically by the name of the current call.}
 
-\item{qt}{The quantile of localization score for thresholding subcellular
-compartment specificity. The default is to use median.}
+\item{qt}{The quantile of protein localization scores within a leading
+subcellular compartment for thresholding subcellular compartment
+specificity.}
+
+\item{prob_co}{A default probability cut-off between high and low probability
+profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
+both} in supervised learning.}
+
+\item{method_prob_co}{A method to determine \code{prob_co} in supervised
+learning. At \code{static}, \code{prob_co} will be used. At \code{dynmaic},
+\code{prob_co} will be obtained dynamically from data.}
+
+\item{threshold}{Threshold of the left tail of the higher probability
+profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
+both} in supervised learning.}
 
 \item{make_plot}{Logical; to bypass the plotting at FALSE.}
 

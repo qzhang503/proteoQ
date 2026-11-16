@@ -13,6 +13,7 @@ smake_f10_umap(
   id = "gene",
   col_subtype = "Type",
   scale = TRUE,
+  d = 2,
   seed = 42
 )
 }
@@ -32,6 +33,8 @@ smake_f10_umap(
 \item{col_subtype}{The column key to \code{sub_type}.}
 
 \item{scale}{Logical; scale data or not.}
+
+\item{d}{Integer; the number of dimensions.}
 
 \item{seed}{A seed.}
 }

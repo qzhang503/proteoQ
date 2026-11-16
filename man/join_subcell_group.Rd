@@ -12,7 +12,7 @@ join_subcell_group(
   levels_group,
   col_fraction,
   col_subtype,
-  n_clust = 16:32,
+  n_clust = 16:36,
   no_subtype = FALSE,
   is_pseudo_fraction = TRUE
 )
@@ -31,7 +31,8 @@ visualization.}
 
 \item{col_fraction}{The column key to subcellular fractions.}
 
-\item{n_clust}{The number of clusters.}
+\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
+\code{n_clust = 16:36} is used.}
 
 \item{no_subtype}{Logical; data contain more than one sub-type or not.}
 

@@ -122,31 +122,43 @@ import(rlang, except = c(list_along, invoke, flatten_raw,
  splice, flatten, prepend, "%@%", ":="))
 import(stringr)
 import(tidyr)
-importFrom(MASS,ginv)
-importFrom(MASS,isoMDS)
-importFrom(MASS,lda)
+importFrom(MASS,
+  ginv,
+  isoMDS,
+  lda
+)
 importFrom(cluster,clusGap)
-importFrom(dplyr,filter)
-importFrom(dplyr,select)
+importFrom(dplyr,
+  filter,
+  select
+)
 importFrom(e1071,cmeans)
-importFrom(fastmatch,"%fin%")
-importFrom(fastmatch,fmatch)
+importFrom(fastmatch,
+  "%fin%",
+  fmatch
+)
 importFrom(fs,file_info)
 importFrom(limma,vennDiagram)
-importFrom(magrittr,"%$%")
-importFrom(magrittr,"%<>%")
-importFrom(magrittr,"%>%")
-importFrom(magrittr,"%T>%")
-importFrom(magrittr,equals)
-importFrom(magrittr,is_greater_than)
-importFrom(magrittr,not)
+importFrom(magrittr,
+  "%$%",
+  "%<>%",
+  "%>%",
+  "%T>%",
+  equals,
+  is_greater_than,
+  not
+)
 importFrom(mixtools,normalmixEM)
 importFrom(purrr,walk)
 importFrom(readr,read_tsv)
 importFrom(readxl,read_excel)
-importFrom(rlang,expr)
-importFrom(rlang,exprs)
-importFrom(stringr,str_length)
-importFrom(stringr,str_split)
+importFrom(rlang,
+  expr,
+  exprs
+)
+importFrom(stringr,
+  str_length,
+  str_split
+)
 importFrom(tidyr,gather)
 importFrom(tools,md5sum)

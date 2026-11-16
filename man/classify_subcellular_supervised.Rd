@@ -21,8 +21,10 @@ classify_subcellular_supervised(
   col_order = NULL,
   col_score = c("loc_score", "purity"),
   type_supervision = c("both", "sole"),
-  qt = 0.5,
-  prob_co = NA,
+  qt = 0.75,
+  choice = c("cmeans", "clara", "kmeans", "pam", "fanny"),
+  method_prob_co = c("static", "dynamic"),
+  threshold = 0.33,
   min_prot_n_peps = 2L,
   ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)),
   adjust_weights = FALSE,
@@ -41,9 +43,10 @@ classify_subcellular_supervised(
 \item{species}{A species in one of \code{"human", "mouse", "rat"} for
 identifying the database of reference markers.}
 
-\item{n_clust}{The number of clusters.}
+\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
+\code{n_clust = 16:36} is used.}
 
-\item{df_ref}{A data frame of reference markers.}
+\item{df_ref}{A data frame of reference markers. See also the help document.}
 
 \item{col_ref}{The column key in \code{df_ref} indicating the classes of
 subcellular compartments. The current available value is one of
@@ -70,11 +73,15 @@ entropy effects. \code{purity} uses (pseudo) fraction purity.}
 \item{type_supervision}{\code{sole}, supervised learning only; \code{both},
 both supervised and unsupervised learning.}
 
-\item{qt}{The quantile of localization score for thresholding subcellular
-compartment specificity.}
+\item{qt}{The quantile of protein localization scores within a leading
+subcellular compartment for thresholding subcellular compartment
+specificity.}
 
-\item{prob_co}{Automatically determined. A cut-off in probabilities at
-\code{type_supervision = "both"}.}
+\item{choice}{A clustering method.}
+
+\item{method_prob_co}{A method to determine \code{prob_co} in supervised
+learning. At \code{static}, \code{prob_co} will be used. At \code{dynmaic},
+\code{prob_co} will be obtained dynamically from data.}
 
 \item{min_prot_n_peps}{The minimum number of detected peptides under a
 protein for consideration.}
@@ -87,7 +94,8 @@ not.}
 
 \item{dat_dir}{The working directory.}
 
-\item{filepath}{A filepath for inputs and outputs.}
+\item{filepath}{A filepath for inputs and outputs. The default is
+\code{file.path(filepath, "Protein", "Trend")}}
 
 \item{make_plot}{Logical; an option to plot clusters of probabilities.}
 
@@ -95,7 +103,9 @@ not.}
 
 \item{...}{Additional arguments.}
 
-\item{choice}{A clustering method.}
+\item{prob_co}{A default probability cut-off between high and low probability
+profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
+both} in supervised learning.}
 
 \item{use_cache}{Logical; Use cached results or not.}
 }

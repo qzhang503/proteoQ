@@ -1,6 +1,6 @@
 Package: proteoQ
 Title: Processing and Informatic Analysis of Mass Spectrometrirc Data
-Version: 2.0.1
+Version: 2.1
 Authors@R: 
     person(given = "Qiang",
            family = "Zhang",
@@ -81,5 +81,4 @@ Remotes:
     qzhang503/mzion
 LinkingTo: 
     Rcpp
-Config/roxygen2/version: 8.0.0
-RoxygenNote: 7.3.3
+Config/roxygen2/version: 8.1.1

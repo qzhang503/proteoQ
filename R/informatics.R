@@ -749,7 +749,8 @@ info_anal <- function (id = "gene", id_gspa = "entrez", dat_dir = NULL,
              levels_ref_compartments = NULL, 
              col_subtype = NULL, levels_subtype = NULL, 
              tie_method = "none", # not used
-             type_supervision = "both", qt = .5, prob_co = .5, 
+             type_supervision = "both", qt = .5, 
+             prob_co = .5, method_prob_co = "dynamic", threshold = .25, 
              make_plot = TRUE, theme = NULL, 
              ...) {
       plotSubcellular(
@@ -768,6 +769,8 @@ info_anal <- function (id = "gene", id_gspa = "entrez", dat_dir = NULL,
         type_supervision = type_supervision, 
         qt = qt, # .5 -> median
         prob_co = prob_co, 
+        method_prob_co = method_prob_co, 
+        threshold = threshold, 
         tie_method = tie_method, 
         label_scheme_sub = label_scheme_sub,
         n_clust = n_clust,

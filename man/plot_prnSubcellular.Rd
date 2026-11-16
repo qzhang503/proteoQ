@@ -19,6 +19,8 @@ plot_prnSubcellular(
   type_supervision = c("sole", "both"),
   qt = 0.5,
   prob_co = 0.2,
+  method_prob_co = c("static", "dynamic"),
+  threshold = 0.33,
   n_clust = NULL,
   panel_ids = NULL,
   pat = "Trend_[ONZ]_.*nclust\\\\d+\\\\.txt$",
@@ -78,11 +80,21 @@ independently.}
 supervised learning only; \code{both}, both supervised and unsupervised
 learning.}
 
-\item{qt}{The quantile of localization score for thresholding subcellular
-compartment specificity. The default is to use median.}
+\item{qt}{The quantile of protein localization scores within a leading
+subcellular compartment for thresholding subcellular compartment
+specificity.}
 
-\item{prob_co}{A cut-off in probabilities at \code{type_supervision =
-"both"}.}
+\item{prob_co}{A default probability cut-off between high and low probability
+profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
+both} in supervised learning.}
+
+\item{method_prob_co}{A method to determine \code{prob_co} in supervised
+learning. At \code{static}, \code{prob_co} will be used. At \code{dynmaic},
+\code{prob_co} will be obtained dynamically from data.}
+
+\item{threshold}{Threshold of the left tail of the higher probability
+profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
+both} in supervised learning.}
 
 \item{n_clust}{Numeric vector; the number(s) of clusters that data will be
 divided into. At the NULL default, it will be determined by the gap method

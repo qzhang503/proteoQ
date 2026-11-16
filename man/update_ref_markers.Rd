@@ -22,7 +22,7 @@ update_ref_markers(
 \item{species}{A species in one of \code{"human", "mouse", "rat"} for
 identifying the database of reference markers.}
 
-\item{df_ref}{A data frame of reference markers.}
+\item{df_ref}{A data frame of reference markers. See also the help document.}
 
 \item{col_ref}{The column key in \code{df_ref} indicating the classes of
 subcellular compartments. The current available value is one of
@@ -33,7 +33,8 @@ at the \code{NULL} default.}
 
 \item{dat_dir}{The working directory.}
 
-\item{filepath}{A filepath for inputs and outputs.}
+\item{filepath}{A filepath for inputs and outputs. The default is
+\code{file.path(filepath, "Protein", "Trend")}}
 }
 \description{
 Update reference markers.

@@ -68,7 +68,8 @@ visualization.}
 \item{exclude_chess_np_mito}{Logical; exclude mitochondrial proteins that
 were found in an NP fraction in ChESS.}
 
-\item{n_clust}{Not used. The number of clusters.}
+\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
+\code{n_clust = 16:36} is used.}
 
 \item{key_col}{The key column where the values being used for UMAP.}
 

@@ -22,6 +22,7 @@ plot_sc_markers_by_subtype(
   filepath = NULL,
   fn_prefix = NULL,
   fn_suffix = "png",
+  filename = NULL,
   wrap_facet = TRUE,
   wrap_facets_by = col_fraction,
   alpha = 1,

@@ -11,7 +11,7 @@ classify_subcellular_unsupervised(
   id = "gene",
   species = "human",
   n_clust = 16:36,
-  qt = 0.75,
+  choice = c("cmeans", "clara", "kmeans", "pam", "fanny"),
   col_group = NULL,
   levels_group = NULL,
   col_fraction = NULL,
@@ -20,6 +20,7 @@ classify_subcellular_unsupervised(
   levels_subtype = NULL,
   col_select = NULL,
   col_order = NULL,
+  qt = 0.75,
   min_prot_n_peps = 2L,
   make_plot = TRUE,
   seed = 42L,
@@ -39,15 +40,19 @@ classify_subcellular_unsupervised(
 \item{species}{A species in one of \code{"human", "mouse", "rat"} for
 identifying the database of reference markers.}
 
-\item{n_clust}{The number of clusters.}
+\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
+\code{n_clust = 16:36} is used.}
 
-\item{qt}{The quantile of localization score for thresholding
-subcellular compartment specificity. The default is to use median.}
+\item{choice}{A clustering method.}
 
 \item{levels_group}{The levels of data group for ordering on the X-axis in
 visualization. The argument overrule the orders by \code{col_order}.}
 
 \item{levels_subtype}{The levels of sample subtypes, e.g., Control, Treated.}
+
+\item{qt}{The quantile of protein localization scores within a leading
+subcellular compartment for thresholding subcellular compartment
+specificity.}
 
 \item{min_prot_n_peps}{The minimum number of detected peptides under a
 protein for consideration.}
@@ -57,8 +62,6 @@ protein for consideration.}
 \item{seed}{A random seed.}
 
 \item{...}{Additional arguments.}
-
-\item{choice}{A clustering method.}
 }
 \description{
 Typically used with ChESS MS data of fractions \code{CP}, \code{NP} and

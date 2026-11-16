@@ -34,7 +34,8 @@ probabilities (column \code{purity}) and localization scores (column
 \item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
 \code{prot_acc} and \code{gene}.}
 
-\item{n_clust}{The number of clusters.}
+\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
+\code{n_clust = 16:36} is used.}
 
 \item{choice}{A clustering method.}
 

@@ -41,7 +41,8 @@ svmSubcell(
 
 \item{col_ref}{The column key in \code{df_ref} for training labels.}
 
-\item{n_clust}{The number of clusters.}
+\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
+\code{n_clust = 16:36} is used.}
 
 \item{col_subtype}{Only applicable to subcellular data analysis for assessing
 sub-group fraction purity etc. Character string to a column key in
