@@ -23,7 +23,7 @@ plotSubcellular_sub(
   ext = "txt",
   tie_method = "none",
   qt = 0.5,
-  prob_co = 0.2,
+  min_prob_co = 0.2,
   complete_cases = FALSE,
   panel_ids = NULL,
   filepath = NULL,
@@ -83,7 +83,7 @@ overwrite the order specified by the combination of \code{col_order} and
 subcellular compartment for thresholding subcellular compartment
 specificity.}
 
-\item{prob_co}{A default probability cut-off between high and low probability
+\item{min_prob_co}{A default probability cut-off between high and low probability
 profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
 both} in supervised learning.}
 

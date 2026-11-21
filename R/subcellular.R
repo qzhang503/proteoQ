@@ -10,12 +10,12 @@
 #' @param qt The quantile of protein localization scores within a leading
 #'   subcellular compartment for thresholding subcellular compartment
 #'   specificity.
-#' @param prob_co A default probability cut-off between high and low probability
+#' @param min_prob_co A default probability cut-off between high and low probability
 #'   profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
 #'   both} in supervised learning.
-#' @param method_prob_co A method to determine \code{prob_co} in supervised
-#'   learning. At \code{static}, \code{prob_co} will be used. At \code{dynmaic},
-#'   \code{prob_co} will be obtained dynamically from data.
+#' @param method_prob_co A method to determine \code{min_prob_co} in supervised
+#'   learning. At \code{static}, \code{min_prob_co} will be used. At \code{dynmaic},
+#'   \code{min_prob_co} will be obtained dynamically from data.
 #' @param threshold Threshold of the left tail of the higher probability
 #'   profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
 #'   both} in supervised learning.
@@ -38,7 +38,7 @@ plotSubcellular <- function(
     scale_log2r = TRUE, complete_cases = FALSE, impute_na = FALSE, 
     df2 = NULL, filepath = NULL, filename = NULL, 
     type_supervision = "both", qt = .5, 
-    prob_co = .2, method_prob_co = c("static", "dynamic"), threshold = .33, 
+    min_prob_co = .2, method_prob_co = c("dynamic", "static"), threshold = .05, 
     make_plot = TRUE, theme = NULL, ...) 
 {
   if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
@@ -81,7 +81,7 @@ plotSubcellular <- function(
       fn_suffix = fn_suffix, 
       id = id, 
       qt = qt, 
-      prob_co = prob_co, 
+      min_prob_co = min_prob_co, 
       levels_group = levels_group, 
       col_group = col_group, 
       col_order = col_order, 
@@ -122,7 +122,7 @@ plotSubcellular <- function(
     col_x = col_x, 
     col_y = col_y, 
     type_supervision = type_supervision, 
-    prob_co = prob_co, 
+    min_prob_co = min_prob_co, 
     tie_method = tie_method)
 
   res_score_co <- lapply(tempdata, `[[`, "res")
@@ -175,7 +175,8 @@ plotSubcellular <- function(
     df2 = df2, res_score_co = res_score_co, type_supervision = type_supervision, 
     id = id, dat_dir = dat_dir, filepath = filepath, data_type = data_type, 
     col_fraction = col_fraction, col_subtype = col_subtype, 
-    prob_co = prob_co, method_prob_co = method_prob_co, threshold = threshold)
+    min_prob_co = min_prob_co, method_prob_co = method_prob_co, 
+    threshold = threshold)
 
   invisible(dfs)
 }
@@ -196,20 +197,20 @@ plotSubcellular <- function(
 #' @param data_type The type of data, either Trend or svmProb.
 #' @param col_fraction The column key to sample fractions.
 #' @param col_subtype The column key to sample sub-types.
-#' @param prob_co A default probability cut-off between high and low probability
+#' @param min_prob_co A default probability cut-off between high and low probability
 #'   profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
 #'   both} in supervised learning.
-#' @param method_prob_co A method to determine \code{prob_co} in supervised
-#'   learning. At \code{static}, \code{prob_co} will be used. At \code{dynmaic},
-#'   \code{prob_co} will be obtained dynamically from data.
+#' @param method_prob_co A method to determine \code{min_prob_co} in supervised
+#'   learning. At \code{static}, \code{min_prob_co} will be used. At \code{dynmaic},
+#'   \code{min_prob_co} will be obtained dynamically from data.
 #' @param threshold Threshold of the left tail of the higher probability
 #'   profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
 #'   both} in supervised learning.
 make_sub_location <- function (
     df2, res_score_co, type_supervision = "both", id = "gene", 
     dat_dir = NULL, filepath = NULL, data_type = "Trend", 
-    col_fraction = NULL, col_subtype = NULL, threshold = .33, 
-    prob_co = .2, method_prob_co = c("static", "dynamic"))
+    col_fraction = NULL, col_subtype = NULL, threshold = .05, 
+    min_prob_co = .2, method_prob_co = c("dynamic", "static"))
 {
   method_prob_co <- match.arg(method_prob_co)
   
@@ -239,13 +240,12 @@ make_sub_location <- function (
       frac <- x[[col_fraction]][[1]]
       sco  <- x[["score_co"]][[1]]
       
+      x[["sub_location"]] <- NA_character_
+      
       # e.g. is.na if without a leading organelle being assigned
-      if (isTRUE(sco)) {
-        x[["sub_location"]] <- NA_character_
-      } else {
-        x <- x |>
-          dplyr::mutate(
-            sub_location = ifelse(loc_score >= sco, frac, NA_character_))
+      if (!isTRUE(sco) && !is.na(sco)) {
+        rows <- !is.na(x[["loc_score"]]) & (x[["loc_score"]] >= sco)
+        x[which(rows), "sub_location"] <- frac
       }
       
       x
@@ -287,12 +287,12 @@ make_sub_location <- function (
       df <- threshold_subcell_by_int(df, id = id, col_fraction = col_fraction)
     }
     
-    # Update data
+    # Update data; dynamic can be too strict
     if (method_prob_co == "dynamic") {
       prob_co_new <- find_supervised_prob_co(
-        df, k = 2, prob_co = prob_co, threshold = threshold)
+        df, k = 2, min_prob_co = min_prob_co, threshold = threshold)
     } else if (method_prob_co == "static") {
-      prob_co_new <- prob_co
+      prob_co_new <- min_prob_co
     }
 
     rows <- df[["purity"]] < prob_co_new & !is.na(df[["sub_location"]])
@@ -330,7 +330,7 @@ calc_logit_mix <- function (df, k = 2, eps = 1e-4, seed = 42)
 #'
 #' @param df A data frame.
 #' @param k The number of Gaussian components.
-#' @param prob_co A default probability cut-off between high and low probability
+#' @param min_prob_co A default probability cut-off between high and low probability
 #'   profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
 #'   both} in supervised learning.
 #' @param threshold Threshold of the left tail of the higher probability
@@ -339,21 +339,21 @@ calc_logit_mix <- function (df, k = 2, eps = 1e-4, seed = 42)
 #' @param eps An error tolerance.
 #' @param seed A random seed.
 find_supervised_prob_co <- function(
-    df, k = 2, threshold = .33, prob_co = 0.2, eps = 1e-4, seed = 42) 
-{
+    df, k = 2, threshold = 0.05, min_prob_co = 0.2, eps = 1e-4, seed = 42) {
   dfx <- df[!is.na(df[["sub_location"]]), ]
   
-  # 1. Clean purity values to avoid exact 0 or 1 infinity issues in logit
+  # 1. Clean purity values to avoid 0/1 infinities in logit space
   purity_clean <- pmin(pmax(dfx[["purity"]], eps), 1 - eps)
   
-  # 2. Apply logit transformation
+  # 2. Transform purity to logit space
+  # logit_purity <- stats::qlogis(purity_clean)
   logit_purity <- log(purity_clean / (1 - purity_clean))
   
-  # 3. Fit the normal mixture model in logit space
+  # 3. Fit Gaussian mixture model in logit space
   set.seed(seed)
   ans_logit <- mixtools::normalmixEM(logit_purity, k = k)
   
-  # 4. Sort components so Component 1 = low purity, Component 2 = high purity
+  # 4. Order components: Component 1 = lower mean, Component 2 = higher mean
   if (ans_logit$mu[1] > ans_logit$mu[2]) {
     ans_logit$mu     <- rev(ans_logit$mu)
     ans_logit$sigma  <- rev(ans_logit$sigma)
@@ -364,39 +364,43 @@ find_supervised_prob_co <- function(
   mu1 <- ans_logit$mu[1];     mu2 <- ans_logit$mu[2]
   sd1 <- ans_logit$sigma[1];  sd2 <- ans_logit$sigma[2]
   
-  # 5. Define posterior probability function in logit space
+  # 5. Posterior probability of Component 2 given logit value z
   posterior_logit <- function(z) {
-    dens1 <- pi1 * dnorm(z, mean = mu1, sd = sd1)
-    dens2 <- pi2 * dnorm(z, mean = mu2, sd = sd2)
+    dens1 <- pi1 * stats::dnorm(z, mean = mu1, sd = sd1)
+    dens2 <- pi2 * stats::dnorm(z, mean = mu2, sd = sd2)
     dens2 / (dens1 + dens2)
   }
   
-  # 6. Find exact purity cut-off(s) for the target prob_co using uniroot
-  threshold_results <- sapply(threshold, function(co) {
-    objective_func <- function(z) {
-      posterior_logit(z) - co
+  # 6. Solve for z where posterior_logit(z) == threshold; fallback to min_prob_co
+  threshold_results <- vapply(threshold, function(co) {
+    objective_func <- function(z) posterior_logit(z) - co
+    f1 <- objective_func(mu1)
+    f2 <- objective_func(mu2)
+    
+    # uniroot requires opposite signs at interval endpoints
+    if (is.na(f1) || is.na(f2) || (f1 * f2 > 0)) {
+      return(min_prob_co)
     }
     
-    # Safely solve for root between the two component means
-    # Fallback to NA if the threshold isn't crossed in this interval
-    root_res <- tryCatch({
-      stats::uniroot(objective_func, interval = c(mu1, mu2))
-    }, error = function(e) {
-      NULL
-    })
+    root_res <- tryCatch(
+      stats::uniroot(objective_func, interval = c(mu1, mu2)),
+      error = function(e) NULL
+    )
     
     if (!is.null(root_res)) {
-      # Map back from logit space to original purity space
-      1 / (1 + exp(-root_res$root))
+      # pco <- stats::plogis(root_res$root)
+      pco <- 1 / (1 + exp(-root_res$root))
     } else {
-      prob_co
+      pco <- min_prob_co
     }
-  })
+    
+    if (pco < min_prob_co) {
+      pco <- min_prob_co
+    }
+    
+    pco <- min(pco, .5)
+  }, numeric(1L))
   
-  threshold_results <- threshold_results[!is.na(threshold_results)]
-  if (!length(threshold_results)) threshold_results <- prob_co
-
-  # Assume only one threshold value when calling the function
   threshold_results[[1]]
 }
 
@@ -464,7 +468,7 @@ plotSubcellular_sub <- function (
     col_cluster = "cluster", levels_group = NULL, col_fraction = NULL, 
     levels_fraction = NULL, col_subtype = NULL, levels_subtype = NULL, 
     data_type = "Trend", pat = "Trend_[ONZ]_.*nclust\\d+\\.txt$", ext = "txt", 
-    tie_method = "none", qt = .5, prob_co = .2, 
+    tie_method = "none", qt = .5, min_prob_co = .2, 
     complete_cases = FALSE, panel_ids = NULL, 
     filepath = NULL, label_scheme_sub = NULL, theme = NULL, make_plot = TRUE, 
     dots = NULL)
@@ -861,7 +865,7 @@ hassign_compartment_to_trend_cluster <- function (
     levels_ref_compartments = NULL, 
     col_group = NULL, col_order = NULL, col_cluster = "cluster", 
     col_x = NULL, col_y = NULL, 
-    type_supervision = "both", prob_co = .2, tie_method = "none")
+    type_supervision = "both", min_prob_co = .2, tie_method = "none")
 {
   if (length(col_subtype) && col_subtype %in% names(df_med)) {
     res <- lapply(split(df_med, df_med[[col_subtype]]), function (dfx) {
@@ -1090,12 +1094,12 @@ assign_compartment_to_trend_cluster <- function (
 #' @param qt The quantile of protein localization scores within a leading
 #'   subcellular compartment for thresholding subcellular compartment
 #'   specificity.
-#' @param prob_co A default probability cut-off between high and low probability
+#' @param min_prob_co A default probability cut-off between high and low probability
 #'   profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
 #'   both} in supervised learning.
-#' @param method_prob_co A method to determine \code{prob_co} in supervised
-#'   learning. At \code{static}, \code{prob_co} will be used. At \code{dynmaic},
-#'   \code{prob_co} will be obtained dynamically from data.
+#' @param method_prob_co A method to determine \code{min_prob_co} in supervised
+#'   learning. At \code{static}, \code{min_prob_co} will be used. At \code{dynmaic},
+#'   \code{min_prob_co} will be obtained dynamically from data.
 #' @param threshold Threshold of the left tail of the higher probability
 #'   profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
 #'   both} in supervised learning.
@@ -1128,7 +1132,7 @@ plot_prnSubcellular <- function (
     levels_ref_compartments = NULL, 
     col_subtype = NULL, levels_subtype = NULL, tie_method = "none", 
     type_supervision = c("sole", "both"), qt = .5, 
-    prob_co = .2, method_prob_co = c("static", "dynamic"), threshold = .33, 
+    min_prob_co = .2, method_prob_co = c("dynamic", "static"), threshold = .05, 
     n_clust = NULL, panel_ids = NULL, 
     pat = "Trend_[ONZ]_.*nclust\\d+\\.txt$", ext = "txt", data_type = "Trend", 
     scale_log2r = TRUE, complete_cases = FALSE, 
@@ -1190,7 +1194,7 @@ plot_prnSubcellular <- function (
               n_clust = n_clust, 
               pat = pat, ext = ext, data_type = data_type, 
               type_supervision = type_supervision, qt = qt, 
-              prob_co = prob_co, method_prob_co = method_prob_co, 
+              min_prob_co = min_prob_co, method_prob_co = method_prob_co, 
               threshold = threshold, 
               panel_ids = panel_ids, make_plot = make_plot, 
               theme = theme, ...)
@@ -1210,6 +1214,7 @@ plot_prnSubcellular <- function (
 #' @param u_subtypes The unique levels of sample types. A NULL value indicates
 #'   only one subtype.
 #' @param levels_fraction The levels of subcellular fractions.
+#' @param type_supervision The type of supervised learning.
 #' @param ranges for \code{cost} and \code{gamma} for grid searching with
 #'   \code{radial} kernel.
 #' @param adjust_weights Logical; adjust class weights by Bayesian's priors
@@ -1226,10 +1231,13 @@ svmSubcell <- function (
     levels_fraction = 
       c("1K", "3K", "5K", "9K", "12K", "15K", "30K", "79K", "120K", "SN"), 
     levels_ref_compartments = NULL, 
+    type_supervision = c("both", "sole"),
     ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)), 
     adjust_weights = TRUE, 
     use_cache = FALSE, seed = 42, ...) 
 {
+  type_supervision <- match.arg(type_supervision)
+  
   if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
   if (is.null(filepath)) filepath <- file.path(dat_dir, "Protein", "Trend")
   if (is.null(label_scheme_sub)) label_scheme_sub <- load_ls_group(dat_dir)
@@ -1266,8 +1274,9 @@ svmSubcell <- function (
     res[[i]] <- train_loc_svm(
       df_expr = df_exprs[[i]], sub_type = u_subtypes[[i]], 
       df_ref = df_ref, col_y = col_ref, id = id, col_subtype = col_subtype, 
-      col_fraction = col_fraction, filepath = filepath, ranges = ranges, 
-      adjust_weights = adjust_weights, 
+      col_fraction = col_fraction, filepath = filepath, 
+      type_supervision = type_supervision, 
+      ranges = ranges, adjust_weights = adjust_weights, 
       use_cache = use_cache, seed = seed)
   }
 
@@ -1290,6 +1299,7 @@ svmSubcell <- function (
 #' @param col_y The column key in \code{df_ref} for training labels.
 #' @param col_fraction The identifier of subcellular compartment.
 #' @param sub_type A label of data subtype, e.g., "Control".
+#' @param type_supervision The type of supervised learning.
 #' @param ranges for \code{cost} and \code{gamma} for grid searching with
 #'   \code{radial} kernel.
 #' @param adjust_weights Logical; adjust class weights by Bayesian's priors
@@ -1299,10 +1309,13 @@ svmSubcell <- function (
 #' @return Two lists of (1) SVM probability matrix and (2) expression data.
 train_loc_svm <- function (
     df_expr, sub_type = NULL, df_ref, id = "gene", col_y = "location", 
+    type_supervision = c("both", "sole"), 
     col_subtype = NULL, col_fraction = NULL, filepath = NULL, 
     ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)), 
     adjust_weights = TRUE, use_cache = FALSE, seed = 42L, ...)
 {
+  type_supervision <- match.arg(type_supervision)
+  
   ## 1. Setup
   Xmat <- df_expr[df_ref[[id]], ]
   Xmat <- Xmat[match(rownames(Xmat), df_ref[[id]]), ]
@@ -1321,17 +1334,20 @@ train_loc_svm <- function (
   class_names <- levels(y_factor)
   
   ## 2. Training
-  if (!file.exists(file_svmp <- file.path(filepath, "tuned_svmp.rds"))) {
+  file_svmp <- file.path(filepath, "tuned_svmp.rds")
+  
+  if (!file.exists(file_svmp)) {
     use_cache <- FALSE
   }
+  
+  class_counts <- table(df_train[[col_y]])
+  weights <- max(class_counts) / class_counts
   
   if (use_cache) {
     tuned_svmp <- readRDS(file_svmp)
   } else {
-    class_counts <- table(df_train[[col_y]])
-    weights <- max(class_counts) / class_counts
-    
     set.seed(seed)
+    
     tuned_svmp <- e1071::tune(
       e1071::svm,
       train.x = stats::reformulate(".", response = col_y),
@@ -1342,18 +1358,48 @@ train_loc_svm <- function (
       probability = TRUE, 
       scale = TRUE)
     
+    if (file.exists(file_svmp)) {
+      file_svmp_new <- file.path(
+        filepath, 
+        paste0("tuned_svmp_", format(Sys.time(), "%Y%m%d_%H%M%S"), ".rds")
+      )
+      
+      file.copy(file_svmp, file_svmp_new)
+    }
+
     saveRDS(tuned_svmp, file_svmp)
-    rm(list = c("class_counts", "weights"))
   }
 
   svm_model <- tuned_svmp$best.model
+  cost_val  <- svm_model$cost
+  gamma_val <- svm_model$gamma
   
+  message(
+    "Set 'cost' to: ", cost_val, "\n",
+    "set 'gamma' to: ", gamma_val, "\n"
+  )
+
+  # Retrain an SVM using updated reference data and apply the same SVM pars
+  # May need to define a new parameter: reuse_svm_pars, re_classify && use_cache
+  if (FALSE && type_supervision == "both") {
+    svm_model <- e1071::svm(
+      formula = stats::reformulate(".", response = col_y),
+      data = df_train,
+      kernel = "radial",
+      class.weights = weights,
+      cost = cost_val,
+      gamma = gamma_val,
+      probability = TRUE,
+      scale = TRUE
+    )
+  }
+
   # Calculate training set priors (class proportions)
   priors <- table(df_train[[col_y]]) / nrow(df_train)
   
   # Raw model probabilities for all classes
   svm_preds <- predict(svm_model, newdata = df_expr, probability = TRUE)
-  prob_raw <- attr(svm_preds, "probabilities")
+  prob_raw  <- attr(svm_preds, "probabilities")
   
   if (FALSE) {
     zzz <- data.frame(
@@ -1412,6 +1458,40 @@ train_loc_svm <- function (
   ans <- prob_final |>
     dplyr::left_join(entropies, by = id) |>
     dplyr::left_join(scores_loc, by = c(id, col_fraction))
+}
+
+
+#' Find the optimized SVM parameters.
+#' 
+#' @param dat_dir The current working directory.
+#' @param filepath A filepath the SVM resutls.
+#' @param ranges for \code{cost} and \code{gamma} for grid searching with
+#'   \code{radial} kernel.
+#' @param shrink_gamma_by Not used. A numeric for shrinking gamma in SVM.
+#' @export
+get_svm_pars <- function (
+    dat_dir = NULL, filepath = NULL, 
+    ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)), 
+    shrink_gamma_by = 1) 
+{
+  if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
+  if (is.null(filepath)) filepath <- file.path(dat_dir, "Protein", "Trend")
+  
+  file_svmp <- file.path(filepath, "tuned_svmp.rds")
+  
+  if (!file.exists(file_svmp)) {
+    warning("File not found: \n\n", file.path(filepath, file_svmp), "\n\n", 
+            "Use default ranges.")
+    return(ranges)
+  }
+  
+  tuned_svmp <- readRDS(file_svmp)
+  svm_model  <- tuned_svmp$best.model
+  cost_val   <- svm_model$cost
+  gamma_val  <- svm_model$gamma
+  # gamma_val  <- svm_model$gamma / shrink_gamma_by
+  
+  list(cost = cost_val, gamma = gamma_val)
 }
 
 
@@ -1974,12 +2054,12 @@ join_subcell_group <- function (
 #'   specificity.
 #' @param adjust_weights Logical; adjust class weights by Bayesian's priors or
 #'   not.
-#' @param prob_co A default probability cut-off between high and low probability
-#'   profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
+#' @param min_prob_co A default minimum probability cut-off between high and
+#'   low probability profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
 #'   both} in supervised learning.
-#' @param method_prob_co A method to determine \code{prob_co} in supervised
-#'   learning. At \code{static}, \code{prob_co} will be used. At \code{dynmaic},
-#'   \code{prob_co} will be obtained dynamically from data.
+#' @param method_prob_co A method to determine \code{min_prob_co} in supervised
+#'   learning. At \code{static}, \code{min_prob_co} will be used directly. At
+#'   \code{dynmaic}, \code{min_prob_co} will be obtained dynamically from data.
 #' @param use_cache Logical; Use cached results or not.
 #' @param ranges for \code{cost} and \code{gamma} for grid searching with
 #'   \code{radial} kernel.
@@ -1989,8 +2069,8 @@ join_subcell_group <- function (
 #' @example inst/extdata/examples/subcell_supervised_.R
 #' @export
 classify_subcellular_supervised <- function (
-    id = "gene", species = "human", n_clust = 16:36, col_group = NULL, 
-    df_ref = NULL, col_ref = NULL, levels_group = NULL, 
+    id = "gene", species = "human", n_clust = 16:36, 
+    df_ref = NULL, col_ref = NULL, col_group = NULL, levels_group = NULL, 
     col_fraction = NULL, levels_fraction = NULL, 
     levels_ref_compartments = NULL, 
     col_subtype = NULL, levels_subtype = NULL, 
@@ -1998,8 +2078,8 @@ classify_subcellular_supervised <- function (
     col_score = c("loc_score", "purity"), 
     type_supervision = c("both", "sole"), qt = .75, 
     choice = c("cmeans", "clara", "kmeans", "pam", "fanny"), 
-    # prob_co = NA, 
-    method_prob_co = c("static", "dynamic"), threshold = .33, 
+    # min_prob_co = NA, 
+    method_prob_co = c("dynamic", "static"), threshold = .05, 
     min_prot_n_peps = 2L, 
     ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)), 
     # use_cache = FALSE, 
@@ -2095,10 +2175,10 @@ classify_subcellular_supervised <- function (
     col_subtype = col_subtype, levels_subtype = levels_subtype, 
     col_fraction = col_fraction, levels_fraction = levels_fraction, 
     levels_ref_compartments = levels_ref_compartments, 
-    u_subtypes = u_subtypes, n_clust = n_clust, ranges = ranges, 
-    adjust_weights = adjust_weights, 
-    use_cache = use_cache, seed = seed)
-  
+    u_subtypes = u_subtypes, n_clust = n_clust, 
+    type_supervision = type_supervision, ranges = ranges, 
+    adjust_weights = adjust_weights, use_cache = use_cache, seed = seed)
+
   svm_probs <- ans_svm[["prob"]] # Table: SVM classifications and Probabilities
   col_ref   <- ans_svm[["col_ref"]] # Updated col_ref if it is NULL originally
   # df_exprs  <- ans_svm[["expr"]] # Raw expression data by fractions
@@ -2156,7 +2236,7 @@ classify_subcellular_supervised <- function (
     levels_ref_compartments = levels_ref_compartments,
     type_supervision = type_supervision, 
     # Default probability cut-off at method_prob_co = "static"
-    prob_co = 2 / length(u_fracs), 
+    min_prob_co = min(2 / length(u_fracs), .5), 
     method_prob_co = method_prob_co, 
     threshold = threshold, 
     qt = qt, 
@@ -2385,6 +2465,9 @@ check_subcell <- function (levels_fraction = NULL, levels_subtype = NULL,
 #'   and thus a simple set difference assessment may not be adequate. For now,
 #'   the developer leave this argument for users own discretion.
 #'
+#' @param type_supervision The type of supervision for uses at
+#'   \code{method_supervision = "supervised"}. The setting will be use to
+#'   determine automatically the column key that encodes subcellular locations.
 #' @param df2 Not used. The names of secondary input files; can be determined
 #'   from \code{method_supervision}.
 #' @param filepath A file path of inputs and outputs. Automatically determined
@@ -2419,7 +2502,8 @@ plot_prnSubcell_UMAP <- function (
     exclude_chess_np_mito = FALSE, 
     n_clust = 16:36, key_col = c("log2FC", "log10Int"), 
     method_supervision = c("unsupervised", "supervised"), 
-    # col_pred = "sub_location", 
+    type_supervision = c("both", "sole"), 
+    col_pred = "sub_location", 
     levels_pred = NULL, 
     col_fraction = NULL, levels_fraction =  NULL, colors_frac = NULL, 
     col_subtype = NULL, levels_subtype = NULL, 
@@ -2476,6 +2560,7 @@ plot_prnSubcell_UMAP <- function (
   message("The output path: ", filepath)
   
   method_supervision <- match.arg(method_supervision)
+  type_supervision   <- match.arg(type_supervision)
   key_col <- match.arg(key_col)
   col_x   <- col_group
   col_ref <- match.arg(col_ref)
@@ -2543,18 +2628,30 @@ plot_prnSubcell_UMAP <- function (
     # dplyr::filter(!is.na(.data[["sub_location"]])) |>
     dplyr::left_join(df_ref, by = id)
   
+  if (is.na(col_pred)) {
+    if (method_supervision == "unsupervised") {
+      col_pred <- "sub_location"
+    } else if (method_supervision == "supervised") {
+      if (type_supervision == "both") {
+        col_pred <- "sub_location"
+      } else if (type_supervision == "sole") {
+        col_pred <- "svm"
+      } else {
+        col_pred <- "sub_location"
+      }
+    } else {
+      col_pred <- "sub_location"
+    }
+  }
+
   # Note: overrule the supplied 'col_pred = sub_location'
   if (method_supervision == "supervised") {
-    col_pred <- "svm"
-    
     df <- df |>
       dplyr::group_by(
         dplyr::across(dplyr::all_of(c(id, col_subtype)))) |>
       dplyr::slice_max(order_by = purity, n = 1, with_ties = FALSE) |>
       dplyr::ungroup()
   } else if (method_supervision == "unsupervised") {
-    col_pred <- "sub_location"
-    
     if (!is.null(levels_pred)) {
       df <- df |>
         dplyr::filter(.data[[col_pred]] %in% levels_pred)

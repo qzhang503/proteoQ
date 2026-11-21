@@ -7,8 +7,8 @@
 find_supervised_prob_co(
   df,
   k = 2,
-  threshold = 0.33,
-  prob_co = 0.2,
+  threshold = 0.05,
+  min_prob_co = 0.2,
   eps = 1e-04,
   seed = 42
 )
@@ -22,7 +22,7 @@ find_supervised_prob_co(
 profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
 both} in supervised learning.}
 
-\item{prob_co}{A default probability cut-off between high and low probability
+\item{min_prob_co}{A default probability cut-off between high and low probability
 profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
 both} in supervised learning.}
 

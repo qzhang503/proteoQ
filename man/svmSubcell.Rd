@@ -21,6 +21,7 @@ svmSubcell(
   col_fraction = NULL,
   levels_fraction = c("1K", "3K", "5K", "9K", "12K", "15K", "30K", "79K", "120K", "SN"),
   levels_ref_compartments = NULL,
+  type_supervision = c("both", "sole"),
   ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)),
   adjust_weights = TRUE,
   use_cache = FALSE,
@@ -55,6 +56,8 @@ independently.}
 only one subtype.}
 
 \item{levels_fraction}{The levels of subcellular fractions.}
+
+\item{type_supervision}{The type of supervised learning.}
 
 \item{ranges}{for \code{cost} and \code{gamma} for grid searching with
 \code{radial} kernel.}

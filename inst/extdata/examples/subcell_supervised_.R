@@ -7,8 +7,7 @@ species_lookup <- c(human = "hs", mouse = "mm", rat = "rn")
 abbr_species <- species_lookup[[species]]
 id <- "gene"
 
-fasta <- c("fasta/file_1.fasta","fasta/crap.fasta")
-
+fasta <- c("fasta/file_1.fasta", "fasta/crap.fasta")
 dat_dir <- "A/working/directory"
 
 load_expts()
@@ -48,13 +47,13 @@ load(file.path(dat_dir, "label_scheme.rda"))
 
 col_select <- "Select"
 col_order  <- "Order"
-col_group  <- "Group" # For median summary of experimental expression data
+col_group  <- "Group" # For quantile summary of experimental expression data
 
 col_fraction <- "Fraction"
 levels_fraction <- c("1K", "3K", "5K", "9K", "12K", "15K", "30K", "79K", "120K", "SN")
 
 col_subtype  <- "Type"
-levels_subtype  <- "Acute_D2" # match the column key in metadata 'label_scheme'
+levels_subtype  <- "Acute_D2" # Need to match the value in 'label_scheme'
 
 ## 3.2 Prepare reference markers
 # Reference marker compartments (pseudo fractions)
@@ -111,48 +110,66 @@ method_supervision <- "supervised"
 # One-to-one correspondence between pseudo fractions and reference compartments
 colors_frac <- colors_ref
 
-# Each facet corresponding to a pseudo fraction
+# Combined SVM UMAP
 plot_prnSubcell_UMAP(
   species = species, 
-  
-  # Pseudo since sample fractions do not coincide with cellular compartments
   method_supervision = method_supervision, 
-  
   # "log10Int" for consistency with SVM learning in 'classify_subcellular_supervised'
   key_col = "log10Int",
   
+  col_group = col_group, levels_group = levels_pseudo_group, 
+  col_subtype = col_subtype, levels_subtype = levels_subtype,
+  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, colors_frac = colors_frac, 
+  col_pred = "svm", levels_pred = levels_ref_compartments, 
+  
+  levels_ref_compartments = levels_ref_compartments, colors_ref = colors_ref, 
+  
+  alpha = 1, drop = TRUE, 
+  dat_dir = dat_dir, 
+  xmin = -8, xmax = 10, ymin = -12, ymax = 10, 
+  wrap_facets = TRUE, nrow = 2, ncol = 7, 
+  width_sep = 14, height_sep = 4, 
+  width_combined = 5.5, height_combined = 4, 
+  use_cache = TRUE, seed = 123, 
+  
+  filename = "svm.png", 
+)
+
+# Each facet corresponding to a pseudo fraction
+plot_prnSubcell_UMAP(
+  species = species, 
+  method_supervision = method_supervision, 
+  key_col = "log10Int",
+  
+  col_group = col_group, levels_group = levels_pseudo_group, 
   col_subtype = col_subtype, levels_subtype = levels_subtype, 
-  
-  # 'col_fraction' encodes pseudo fraction at type_fraction = "pseudo"
-  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, 
-  colors_frac = colors_frac, 
-  
-  levels_pred = levels_ref_compartments, levels_group = levels_pseudo_group, 
+  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, colors_frac = colors_frac, 
+  col_pred = "svm", levels_pred = levels_ref_compartments, 
   
   # Reference database
-  df_ref = df_ref, col_ref = col_ref, 
+  df_ref = df_ref, 
   
   # Map markers to the full proteome 
   highlight_markers = TRUE, colors_ref = colors_ref, 
   
-  # Color-code markers by 'levels_ref_compartments'
-  levels_ref_compartments = levels_ref_compartments,
+  levels_ref_compartments = levels_ref_compartments, col_ref = col_ref, 
   
-  # Define the type of background; each facet correspond to a pseudo fraction
+  # Each facet correspond to a pseudo fraction
   wrap_facets = TRUE, wrap_facets_by = col_fraction, 
   
   # Control the aesthetics
   xmin = -8, xmax = 10, ymin = -12, ymax = 8, nrow = 2, ncol = 7, 
-  break_width = 1L, hide_grids = FALSE, drop = TRUE, 
+  break_width = 5, hide_grids = TRUE, drop = TRUE, 
   width_combined = 5.75, height_combined = 4, 
   width_sep = 21, height_sep = 6, 
   
-  # Use cache UMAP coordinates when available
-  use_cache = TRUE,
-  seed = 123,
+  use_cache = TRUE, seed = 123, 
+  
+  filename = "markers_umap_no_grid.png", 
 )
 
 ## 4.3 User-defined polygons for identifying markers according to the above UMAP
+# Can have multiple polygons under one subcellular compartment
 polygons <- list(
   Acute_D2 = list(
     Cytosol = list(x = c(-7, 4.5, 4.5, -7), y = c(1, 1, 8, 8)), 
@@ -176,12 +193,15 @@ polygons <- list(
 
 ## 4.4 Confirmatory visualization of polygons
 plot_prnSubcell_UMAP(
-  species = species, method_supervision = method_supervision, 
+  species = species, 
+  method_supervision = method_supervision, 
   key_col = "log10Int", 
+  
+  col_group = col_group, levels_group = levels_pseudo_group, 
   col_subtype = col_subtype, levels_subtype = levels_subtype, 
-  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, 
-  colors_frac = colors_frac, 
-  levels_pred = levels_ref_compartments, levels_group = levels_pseudo_group, 
+  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, colors_frac = colors_frac, 
+  col_pred = "svm", levels_pred = levels_ref_compartments, 
+  
   df_ref = df_ref, col_ref = col_ref, 
   highlight_markers = TRUE, colors_ref = colors_ref, 
   levels_ref_compartments = levels_ref_compartments,
@@ -190,16 +210,16 @@ plot_prnSubcell_UMAP(
   polygons = polygons,
   
   # Use polygon interiors for markers
-  # CONFIRM that the setting of 'exclude_inside' is intended
   exclude_inside = FALSE, 
   
   wrap_facets = TRUE, wrap_facets_by = col_fraction, 
   xmin = -8, xmax = 10, ymin = -12, ymax = 8, nrow = 2, ncol = 7, 
-  break_width = 1L, hide_grids = FALSE, drop = FALSE, 
+  break_width = 5, hide_grids = TRUE, drop = FALSE, 
   width_combined = 5.75, height_combined = 4, 
   width_sep = 21, height_sep = 6, 
-  use_cache = TRUE, 
-  seed = 123, 
+  use_cache = TRUE, seed = 123, 
+  
+  filename = "polygon_no_grid.png", 
 )
 
 ## 4.5 Update reference database
@@ -210,6 +230,9 @@ df_ref <- update_ref_markers(
   col_fraction = col_fraction)
 
 ## 4.6 Classification at type_supervision = "both" against the updated reference
+ranges <- get_svm_pars()
+# ranges[["gamma"]] <- ranges[["gamma"]] / 5
+
 classify_subcellular_supervised(
   id = id, species = species, n_clust = n_clust, col_group = col_group, 
   col_fraction = col_fraction, levels_fraction = levels_fraction,
@@ -220,6 +243,9 @@ classify_subcellular_supervised(
   
   # "both": supervised SVM + unsupervised clustering
   type_supervision = "both", 
+  ranges = ranges, 
+  
+  method_prob_co = "dynamic", threshold = .05, 
 )
 
 ## 4.7 Visualize classification results
@@ -229,23 +255,22 @@ plot_prnSubcell_UMAP(
   method_supervision = method_supervision, 
   key_col = "log10Int",
   
+  col_group = col_group, levels_group = levels_pseudo_group, 
   col_subtype = col_subtype, levels_subtype = levels_subtype,
-  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, 
-  colors_frac = colors_frac, 
+  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, colors_frac = colors_frac, 
   col_pred = "sub_location", levels_pred = levels_ref_compartments, 
-  levels_group = levels_pseudo_group, 
   
   # Highlight markers
   highlight_markers = TRUE, 
   levels_ref_compartments = levels_ref_compartments, colors_ref = colors_ref, 
   
   alpha = 1, drop = FALSE, 
-  dat_dir = dat_dir, filename = "sep_markers.png", seed = 123, 
   xmin = -8, xmax = 10, ymin = -12, ymax = 10, 
   wrap_facets = TRUE, nrow = 2, ncol = 7, 
   width_sep = 14, height_sep = 4, 
+  use_cache = TRUE, seed = 123, 
   
-  use_cache = TRUE, 
+  filename = "sep_markers.png", 
 )
 
 # Combined UMAP
@@ -253,7 +278,7 @@ plot_prnSubcell_UMAP(
   species = species, 
   method_supervision = method_supervision, 
   key_col = "log10Int",
-  col_group = col_group, 
+  col_group = col_group, levels_group = levels_pseudo_group, 
   
   col_subtype = col_subtype, levels_subtype = levels_subtype,
   col_fraction = col_fraction, levels_fraction = levels_ref_compartments, 
@@ -261,16 +286,15 @@ plot_prnSubcell_UMAP(
   col_pred = "sub_location", levels_pred = levels_ref_compartments, 
   
   levels_ref_compartments = levels_ref_compartments, colors_ref = colors_ref, 
-  levels_group = levels_pseudo_group, 
   
   alpha = 1, drop = TRUE, 
-  dat_dir = dat_dir, filename = NULL, ext = "png", seed = 123, 
   xmin = -8, xmax = 10, ymin = -12, ymax = 10, 
   wrap_facets = TRUE, nrow = 2, ncol = 7, 
   width_sep = 14, height_sep = 4, 
   width_combined = 5.5, height_combined = 4, 
   
-  use_cache = TRUE, 
+  use_cache = TRUE, seed = 123, 
+  
+  filename = "final.png", 
 )
-
 }

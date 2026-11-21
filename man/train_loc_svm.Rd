@@ -10,6 +10,7 @@ train_loc_svm(
   df_ref,
   id = "gene",
   col_y = "location",
+  type_supervision = c("both", "sole"),
   col_subtype = NULL,
   col_fraction = NULL,
   filepath = NULL,
@@ -31,6 +32,8 @@ that summed to one across fractions for each protein.}
 \item{id}{An identifier.}
 
 \item{col_y}{The column key in \code{df_ref} for training labels.}
+
+\item{type_supervision}{The type of supervised learning.}
 
 \item{col_fraction}{The identifier of subcellular compartment.}
 

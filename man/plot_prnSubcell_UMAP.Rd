@@ -17,6 +17,8 @@ plot_prnSubcell_UMAP(
   n_clust = 16:36,
   key_col = c("log2FC", "log10Int"),
   method_supervision = c("unsupervised", "supervised"),
+  type_supervision = c("both", "sole"),
+  col_pred = "sub_location",
   levels_pred = NULL,
   col_fraction = NULL,
   levels_fraction = NULL,
@@ -95,6 +97,12 @@ were found in an NP fraction in ChESS.}
   and thus a simple set difference assessment may not be adequate. For now,
   the developer leave this argument for users own discretion.}
 
+\item{type_supervision}{The type of supervision for uses at
+\code{method_supervision = "supervised"}. The setting will be use to
+determine automatically the column key that encodes subcellular locations.}
+
+\item{col_pred}{The prediction column.}
+
 \item{col_fraction}{The column key in metadata to subcellular fractions.}
 
 \item{levels_fraction}{The levels of subcellular compartments.}
@@ -143,8 +151,6 @@ outside of the polygon.}
 \item{use_cache}{Logical; when available, use cached results or not.}
 
 \item{seed}{A seed for umap.}
-
-\item{col_pred}{The prediction column.}
 }
 \description{
 Inputs are expression data of normalized intensities.
