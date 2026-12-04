@@ -3,7 +3,7 @@
 \name{pepVol}
 \alias{pepVol}
 \alias{prnVol}
-\title{Volcano plots}
+\title{Volcano Plots for Peptide Significance Results}
 \usage{
 pepVol(
   dat_dir = NULL,
@@ -58,14 +58,15 @@ missing values will be used. The default is FALSE.}
 \item{impute_na}{Logical; if TRUE, data with the imputation of missing values
 will be used. The default is FALSE.}
 
-\item{adjP}{Logical; if TRUE, use Benjamini-Hochberg pVals in volcano plots.
-The default is FALSE.}
+\item{adjP}{Logical; if `TRUE`, use adjusted p-values (Benjamini-Hochberg)
+on the y-axis instead of raw p-values. Default is `FALSE`.}
 
-\item{topn_labels}{A non-negative integer; the top-n species for labeling in a
-plot. At \code{topn_labels = 0}, no labels of proteins/peptides will be
-shown. The default is to label the top-20 species with the lowest p-values.}
+\item{topn_labels}{Non-negative integer specifying how many top species with
+the lowest p-values are labeled in each plot. At `topn_labels = 0`, no
+feature labels are shown. Default is `20`.}
 
-\item{add_id_table}{Logical; add ID tables to the visualization or not.}
+\item{add_id_table}{Logical; whether to append identifier tables to the
+visualization output. Default is `TRUE`.}
 
 \item{df}{The name of a primary data file. By default, it will be determined
 automatically after matching the types of data and analysis with an
@@ -82,42 +83,33 @@ require the fields of significance p-values, the \code{df} will be one of
 \item{filename}{A representative file name to outputs. By default, it will be
 determined automatically by the name of the current call.}
 
-\item{fml_nms}{Character string or vector; the formula name(s). By default,
-the formula(s) will match those used in \code{\link{pepSig}} or
-\code{\link{prnSig}}.}
+\item{fml_nms}{Optional character vector of formula names to include in the
+volcano plot output. Default is `NULL`.}
 
-\item{theme}{A
-\href{https://ggplot2.tidyverse.org/reference/ggtheme.html}{ggplot2} theme,
-i.e., theme_bw(), or a custom theme. At the NULL default, a system theme
-will be applied.}
+\item{theme}{Optional ggplot2 theme object applied to plots. Default is
+`NULL`.}
 
-\item{highlights}{A list of entries for highlighting. See also \code{filter_}
-varargs for the format.}
+\item{highlights}{Optional list or specification of entries to highlight.
+See also `filter_` expressions in `...`. Default is `NULL`.}
 
-\item{grids}{An integer or integer vector for subset visualization of
-contrasts within a group. For example with a group of three contrasts,
-\code{grids = 2:3} will hide the first grid from displaying. At the NULL
-default, all available grids will be shown.}
+\item{grids}{Integer or integer vector selecting subset panels (grids) of
+contrasts within a group (for example, `grids = 2:3` skips the first
+grid). When `NULL`, all available grids are shown.}
 
-\item{is_subcellular}{Logical; does data contain subcellular specificity.}
+\item{is_subcellular}{Logical; whether volcano plots use subcellular
+annotation mode. Default is `FALSE`.}
 
-\item{...}{\code{filter_}: Variable argument statements for the row filtration
-against data in a primary file linked to \code{df}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-Additional parameters for plotting: \cr \code{xco}, the cut-off lines of
-fold changes at position \code{x}; the default is at \eqn{-1.2} and
-\eqn{+1.2}. \cr \code{yco}, the cut-off line of \code{pVal} at position
-\code{y}; the default is \eqn{0.05}. \cr \code{width}, the width of plot;
-\cr \code{height}, the height of plot. \cr \code{nrow}, the number of rows
-in a plot. \cr \code{xmin}, the minimum \code{x}. \cr \code{xmax}, the
-maximum \code{x}. \cr \code{ymin}, the minimum \code{y}. \cr \code{ymax},
-the maximum \code{y}. \cr \code{x_label}, the label on \code{x}. \cr
-\code{y_label}, the label on \code{y}.}
+\item{...}{`filter_` expressions for row subsetting (see [normPSM()]) and
+optional plotting arguments: `xco` (fold-change cutoffs; default `-1.2`
+and `1.2`), `yco` (p-value cutoff; default `0.05`), `width`, `height`,
+`nrow`, `xmin`, `xmax`, `ymin`, `ymax`, `x_label`, and `y_label`.}
 }
 \description{
-\code{pepVol} visualizes the volcano plots of peptide data.
+`pepVol` visualizes volcano plots of peptide significance testing results
+across contrasts via `info_anal()`.
 
-\code{prnVol} visualizes the volcano plots of protein data.
+`prnVol` visualizes volcano plots of protein significance testing results
+across contrasts via `info_anal()`.
 }
 \examples{
 \donttest{
@@ -304,64 +296,61 @@ prnGSPAMap(
 }
 }
 \seealso{
-\emph{Metadata} \cr \code{\link{load_expts}} for metadata preparation
- and a reduced working example in data normalization \cr
+*Metadata* \cr
+[load_expts()] for metadata preparation and a reduced working example in
+data normalization \cr
 
- \emph{Data normalization} \cr \code{\link{normPSM}} for extended examples in
- PSM data normalization \cr \code{\link{PSM2Pep}} for extended examples in
- PSM to peptide summarization \cr \code{\link{mergePep}} for extended
- examples in peptide data merging \cr \code{\link{standPep}} for extended
- examples in peptide data normalization \cr \code{\link{Pep2Prn}} for
- extended examples in peptide to protein summarization \cr
- \code{\link{standPrn}} for extended examples in protein data normalization.
- \cr \code{\link{purgePSM}} and \code{\link{purgePep}} for extended examples
- in data purging \cr \code{\link{pepHist}} and \code{\link{prnHist}} for
- extended examples in histogram visualization. \cr \code{\link{extract_raws}}
- and \code{\link{extract_psm_raws}} for extracting MS file names \cr
+*Data normalization* \cr
+[normPSM()] for extended examples in PSM data normalization \cr
+[PSM2Pep()] for extended examples in PSM to peptide summarization \cr
+[mergePep()] for extended examples in peptide data merging \cr
+[standPep()] for extended examples in peptide data normalization \cr
+[Pep2Prn()] for extended examples in peptide to protein summarization \cr
+[standPrn()] for extended examples in protein data normalization \cr
+[purgePSM()] and [purgePep()] for extended examples in data purging \cr
+[pepHist()] and [prnHist()] for extended examples in histogram visualization
+\cr
+[extract_raws()] and [extract_psm_raws()] for extracting MS file names \cr
 
- \emph{Variable arguments of `filter_...`} \cr \code{\link{contain_str}},
- \code{\link{contain_chars_in}}, \code{\link{not_contain_str}},
- \code{\link{not_contain_chars_in}}, \code{\link{start_with_str}},
- \code{\link{end_with_str}}, \code{\link{start_with_chars_in}} and
- \code{\link{ends_with_chars_in}} for data subsetting by character strings
- \cr
+*Variable arguments of `filter_...`* \cr
+[contain_str()], [contain_chars_in()], [not_contain_str()],
+[not_contain_chars_in()], [start_with_str()], [end_with_str()],
+[start_with_chars_in()], and [ends_with_chars_in()] for data subsetting by
+character strings \cr
 
- \emph{Missing values} \cr \code{\link{pepImp}} and \code{\link{prnImp}} for
- missing value imputation \cr
+*Missing values* \cr
+[pepImp()] and [prnImp()] for missing value imputation \cr
 
- \emph{Informatics} \cr \code{\link{pepSig}} and \code{\link{prnSig}} for
- significance tests \cr \code{\link{pepVol}} and \code{\link{prnVol}} for
- volcano plot visualization \cr \code{\link{prnGSPA}} for gene set enrichment
- analysis by protein significance pVals \cr \code{\link{prnGSPAMap}} for
- mapping GSPA to volcano plot visualization \cr \code{\link{prnGSPAHM}} for
- heat map and network visualization of GSPA results \cr \code{\link{prnGSVA}}
- for gene set variance analysis \cr \code{\link{prnGSEA}} for data
- preparation for online GSEA. \cr \code{\link{pepMDS}} and
- \code{\link{prnMDS}} for MDS visualization \cr \code{\link{pepPCA}} and
- \code{\link{prnPCA}} for PCA visualization \cr \code{\link{pepLDA}} and
- \code{\link{prnLDA}} for LDA visualization \cr \code{\link{pepHM}} and
- \code{\link{prnHM}} for heat map visualization \cr
- \code{\link{pepCorr_logFC}}, \code{\link{prnCorr_logFC}},
- \code{\link{pepCorr_logInt}} and \code{\link{prnCorr_logInt}}  for
- correlation plots \cr \code{\link{anal_prnTrend}} and
- \code{\link{plot_prnTrend}} for trend analysis and visualization \cr
- \code{\link{anal_pepNMF}}, \code{\link{anal_prnNMF}},
- \code{\link{plot_pepNMFCon}}, \code{\link{plot_prnNMFCon}},
- \code{\link{plot_pepNMFCoef}}, \code{\link{plot_prnNMFCoef}} and
- \code{\link{plot_metaNMF}} for NMF analysis and visualization \cr
+*Informatics* \cr
+[pepSig()] and [prnSig()] for significance tests \cr
+[pepVol()] and [prnVol()] for volcano plot visualization \cr
+[prnGSPA()] for gene set enrichment analysis by protein significance pVals \cr
+[prnGSPAMap()] for mapping GSPA to volcano plot visualization \cr
+[prnGSPAHM()] for heat map and network visualization of GSPA results \cr
+[prnGSVA()] for gene set variance analysis \cr
+[prnGSEA()] for data preparation for online GSEA \cr
+[pepMDS()] and [prnMDS()] for MDS visualization \cr
+[pepPCA()] and [prnPCA()] for PCA visualization \cr
+[pepLDA()] and [prnLDA()] for LDA visualization \cr
+[pepHM()] and [prnHM()] for heat map visualization \cr
+[pepCorr_logFC()], [prnCorr_logFC()], [pepCorr_logInt()], and
+[prnCorr_logInt()] for correlation plots \cr
+[anal_prnTrend()] and [plot_prnTrend()] for trend analysis and visualization
+\cr
+[anal_pepNMF()], [anal_prnNMF()], [plot_pepNMFCon()], [plot_prnNMFCon()],
+[plot_pepNMFCoef()], [plot_prnNMFCoef()], and [plot_metaNMF()] for NMF
+analysis and visualization \cr
 
- \emph{Custom databases} \cr \code{\link{Uni2Entrez}} for lookups between
- UniProt accessions and Entrez IDs \cr \code{\link{Ref2Entrez}} for lookups
- among RefSeq accessions, gene names and Entrez IDs \cr \code{\link{prepGO}}
- for
- \code{\href{http://current.geneontology.org/products/pages/downloads.html}{gene
-  ontology}} \cr \code{\link{prepMSig}} for
- \href{https://data.broadinstitute.org/gsea-msigdb/msigdb/release/7.0/}{molecular
-  signatures} \cr \code{\link{prepString}} and \code{\link{anal_prnString}}
- for STRING-DB \cr
+*Custom databases* \cr
+[Uni2Entrez()] for lookups between UniProt accessions and Entrez IDs \cr
+[Ref2Entrez()] for lookups among RefSeq accessions, gene names, and Entrez
+IDs \cr
+[prepGO()] for gene ontology downloads \cr
+[prepMSig()] for molecular signatures \cr
+[prepString()] and [anal_prnString()] for STRING-DB \cr
 
- \emph{Column keys in PSM, peptide and protein outputs} \cr
- system.file("extdata", "psm_keys.txt", package = "proteoQ") \cr
- system.file("extdata", "peptide_keys.txt", package = "proteoQ") \cr
- system.file("extdata", "protein_keys.txt", package = "proteoQ") \cr
+*Column keys in PSM, peptide, and protein outputs* \cr
+`system.file("extdata", "psm_keys.txt", package = "proteoQ")` \cr
+`system.file("extdata", "peptide_keys.txt", package = "proteoQ")` \cr
+`system.file("extdata", "protein_keys.txt", package = "proteoQ")`
 }

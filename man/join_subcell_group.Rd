@@ -18,30 +18,36 @@ join_subcell_group(
 )
 }
 \arguments{
-\item{ans_cl}{Clustered trend results.}
+\item{ans_cl}{List of clustered results per sample subtype, each indexed by
+cluster count.}
 
-\item{filepath}{A file path.}
+\item{filepath}{Output directory path where TSV files are written.}
 
-\item{label_scheme_sub}{Metadata.}
+\item{label_scheme_sub}{Metadata data frame describing sample groups,
+fractions, and subtypes.}
 
-\item{col_group}{The column key to group information.}
+\item{col_group}{Column key for group information.}
 
-\item{levels_group}{The levels of data group for ordering on the X-axis in
-visualization.}
+\item{levels_group}{Factor or character levels of data groups used for
+ordering on the X-axis in visualization.}
 
-\item{col_fraction}{The column key to subcellular fractions.}
+\item{col_fraction}{Column key for subcellular fractions or compartments.}
 
-\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
-\code{n_clust = 16:36} is used.}
+\item{col_subtype}{Column key for sample subtypes (e.g., \code{"Control"},
+\code{"Treated"}).}
 
-\item{no_subtype}{Logical; data contain more than one sub-type or not.}
+\item{n_clust}{Vector or range of numbers of clusters (default
+\code{16:36}).}
 
-\item{is_pseudo_fraction}{Logical; data contain pseudo fractions or not.}
+\item{no_subtype}{Logical; whether the data contain only a single subtype
+(\code{TRUE}) or multiple subtypes (\code{FALSE}).}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
-
-\item{levels_subtype}{The levels of sample subtypes, e.g., Control, Treated.}
+\item{is_pseudo_fraction}{Logical; whether \code{col_fraction} represents
+pseudo/compartment fractions rather than experimental sample fractions.}
 }
 \description{
-Join the group information for subcellular data.
+Combines clustered SVM probability tables across sample subtypes for each
+\code{n_clust}, attaches or joins sample group labels, reorders key
+columns, writes per-cluster TSV outputs, and returns the combined table
+invisibly.
 }

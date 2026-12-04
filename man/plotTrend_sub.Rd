@@ -2,7 +2,7 @@
 % Please edit documentation in R/trends.R
 \name{plotTrend_sub}
 \alias{plotTrend_sub}
-\title{Plots trends at a given \code{n_clust}.}
+\title{Plots Trends at a Given Cluster Count}
 \usage{
 plotTrend_sub(
   df2 = NULL,
@@ -26,23 +26,23 @@ plotTrend_sub(
 )
 }
 \arguments{
-\item{df2}{Character vector or string; the name(s) of secondary data file(s).
-An informatic task, i.e. \code{anal_prnTrend(...)} against a primary
-\code{df} generates secondary files such as
-\code{Protein_Trend_Z_nclust6.txt} etc. See also \code{\link{prnHist}} for
-the description of a primary \code{df}; \code{\link{normPSM}} for the lists
-of \code{df} and \code{df2}.}
+\item{df2}{Character scalar filename of the trend input table under
+`filepath`.}
 
-\item{custom_prefix}{A custom filename prefix.}
+\item{custom_prefix}{Character scalar prepended to the output filename.
+Default is `""`.}
 
-\item{fn_prefix}{A file name prefix.}
+\item{fn_prefix}{Character scalar prefix for the output filename. Default is
+`"Protein_Trend_line_Z"`.}
 
-\item{fn_suffix}{A file name suffix.}
+\item{fn_suffix}{Character scalar file extension for the output image.
+Default is `"png"`.}
 
-\item{df}{A data frame.}
+\item{df}{Optional data frame passed from the caller.}
 
-\item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
-\code{prot_acc} and \code{gene}.}
+\item{id}{Character scalar specifying the feature identifier column
+(`"gene"`, `"prot_acc"`, `"pep_seq"`, or `"pep_seq_mod"`). Default is
+`"gene"`.}
 
 \item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
 Samples corresponding to non-empty entries under \code{col_group} will be
@@ -56,31 +56,38 @@ samples in graphic outputs or top-to-bottom arrangement in text outputs. At
 the NULL default, the column key \code{Order} will be used. If values under
 column \code{Order} are left blank, samples will be ordered by their names.}
 
-\item{levels_group}{The factor levels of the values under the column 'group'
-in trend outputs for ordering on the X-axis. If not NULL, the levels will
-overwrite the order specified by the combination of \code{col_order} and
-\code{group}.}
+\item{levels_group}{Optional character vector setting factor levels for the
+`group` column on the x-axis. When non-null, overrides the order defined by
+`col_order` and `group`.}
 
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}
 
-\item{panel_ids}{Panel IDs for plotting.}
+\item{panel_ids}{Optional vector or specification of panel IDs for plotting.}
 
-\item{show_panel_ids}{Logical; show panel IDs or not.}
+\item{show_panel_ids}{Logical. Whether to display facet panel labels.
+Default is `TRUE`.}
 
-\item{filepath}{An output file path.}
+\item{filepath}{Character scalar directory path for input and output files.}
 
-\item{ext}{The filename extension.}
+\item{ext}{Character scalar file extension of `df2`. Default is `"txt"`.}
 
-\item{label_scheme_sub}{A metadata subset.}
+\item{label_scheme_sub}{Optional metadata subset data frame; `NULL` when
+plotting custom data matrices.}
 
 \item{theme}{A
 \href{https://ggplot2.tidyverse.org/reference/ggtheme.html}{ggplot2} theme,
 i.e., theme_bw(), or a custom theme. At the NULL default, a system theme
 will be applied.}
 
-\item{dots}{Variable arguments.}
+\item{dots}{Named list of additional captured arguments from `plotTrend()`.}
+}
+\value{
+Result of [ggplot2::ggsave()] (or `NULL` when `label_scheme_sub`
+  is `NULL`).
 }
 \description{
-Plots trends at a given \code{n_clust}.
+Reads a trend clustering output table (`df2`) for a specific cluster count,
+applies optional secondary filters, ordering, and intensity scaling, and
+saves the resulting trend plot to disk.
 }

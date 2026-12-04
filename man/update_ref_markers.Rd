@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{update_ref_markers}
 \alias{update_ref_markers}
-\title{Update reference markers.}
+\title{Update reference markers by removing tetherome entries.}
 \usage{
 update_ref_markers(
   id = "gene",
@@ -11,31 +11,38 @@ update_ref_markers(
   col_ref = c("location", "location_slim3"),
   col_fraction = "Fraction",
   col_subtype = "Type",
+  levels_ref_compartments = NULL,
   dat_dir = NULL,
   filepath = NULL
 )
 }
 \arguments{
-\item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
-\code{prot_acc} and \code{gene}.}
+\item{id}{Character string; one of \code{"pep_seq"}, \code{"pep_seq_mod"},
+\code{"prot_acc"}, and \code{"gene"}.}
 
-\item{species}{A species in one of \code{"human", "mouse", "rat"} for
-identifying the database of reference markers.}
+\item{species}{Character string specifying the species (\code{"human"},
+\code{"mouse"}, or \code{"rat"}) for identifying reference subcellular
+markers.}
 
-\item{df_ref}{A data frame of reference markers. See also the help document.}
+\item{df_ref}{Optional data frame of reference subcellular markers. See the
+package reference documentation for expected columns.}
 
-\item{col_ref}{The column key in \code{df_ref} indicating the classes of
-subcellular compartments. The current available value is one of
-\code{location}, \code{location_slim3}. It will be automatically determined
-at the \code{NULL} default.}
+\item{col_ref}{Column name in \code{df_ref} indicating subcellular
+compartment classes (e.g., \code{"location"} or \code{"location_slim3"}).
+Determined automatically when \code{NULL}.}
 
-\item{col_fraction}{The column key to subcellular fractions.}
+\item{col_fraction}{Column name specifying subcellular fractions.}
 
-\item{dat_dir}{The working directory.}
+\item{col_subtype}{Column name defining sample subtypes.}
 
-\item{filepath}{A filepath for inputs and outputs. The default is
-\code{file.path(filepath, "Protein", "Trend")}}
+\item{levels_ref_compartments}{Character vector specifying the levels of
+reference compartments.}
+
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
+
+\item{filepath}{Input/output directory path. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 }
 \description{
-Update reference markers.
+Update reference markers by removing tetherome entries.
 }

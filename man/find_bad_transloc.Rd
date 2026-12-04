@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{find_bad_transloc}
 \alias{find_bad_transloc}
-\title{Finds low-fidelity entries in translocation measures.}
+\title{Find low-fidelity entries in translocation measures.}
 \usage{
 find_bad_transloc(
   from = "CP",
@@ -17,25 +17,30 @@ find_bad_transloc(
 )
 }
 \arguments{
-\item{from}{The \code{from} compartment.}
+\item{from}{Character string specifying the origin compartment (e.g.,
+\code{"CP"}).}
 
-\item{to}{The \code{to} compartment.}
+\item{to}{Character string specifying the destination compartment (e.g.,
+\code{"NP"}).}
 
-\item{col_group}{The column key in metadata linked to the information of
-sample groups.}
+\item{col_group}{Column key in metadata linked to sample group information.}
 
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{label_scheme_sub}{Metadata.}
+\item{label_scheme_sub}{Metadata data frame describing sample groups,
+fractions, and subtypes.}
 
-\item{col_fraction}{The column key in metadata to subcellular fractions.}
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
+\item{levels_fraction}{Factor levels of subcellular fractions or
+compartments.}
 
-\item{col_subtype}{The column key in metadata to smple subtypes.}
+\item{col_subtype}{Column key in metadata for sample subtypes.}
 
-\item{levels_subtype}{The levels of sample subtypes or treatment conditions.}
+\item{levels_subtype}{Factor levels of sample subtypes or treatment
+conditions.}
 }
 \description{
-The low-fidelity entries are excluded from being hits of translocation.
+Identifies low-fidelity entries to exclude from translocation hits when
+required fraction or subtype conditions lack any values greater than \code{1}.
 }

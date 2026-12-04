@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{hmake_subcell_expr}
 \alias{hmake_subcell_expr}
-\title{Helper of Preparing the matrix of expression data.}
+\title{Helper for preparing matrices of expression data by subtype.}
 \usage{
 hmake_subcell_expr(
   df = NULL,
@@ -18,20 +18,38 @@ hmake_subcell_expr(
 )
 }
 \arguments{
-\item{df}{An input data frame.}
+\item{df}{Input data frame containing \code{id}, \code{key_group}, and
+\code{key_col}.}
 
-\item{id}{An identifier.}
+\item{label_scheme_sub}{Metadata data frame describing sample groups,
+fractions, and subtypes.}
 
-\item{key_col}{The column key where values will be used for preparing
-expression data.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{scale}{Logical; to scale values by rowSums or not.}
+\item{key_col}{Column key where values used to build the expression matrix
+are stored (e.g., \code{"log10Int"}).}
 
-\item{key_group}{The column key where group information will be found for
-preparing expression data.}
+\item{scale}{Logical; if \code{TRUE}, divide each row by its row sum.}
 
-\item{levels_fraction}{The levels of subcellular fractions.}
+\item{key_group}{Column key where group information is stored.}
+
+\item{col_subtype}{Column key in \code{df} and \code{label_scheme_sub}
+identifying sample subtypes.}
+
+\item{levels_subtype}{Optional character vector specifying the ordering of
+sample subtypes.}
+
+\item{col_fraction}{Optional column key for subcellular fractions.}
+
+\item{levels_fraction}{Character or factor vector of subcellular fraction
+levels.}
+}
+\value{
+A named list of expression matrices, one per sample subtype.
 }
 \description{
-Helper of Preparing the matrix of expression data.
+Splits input data and sample metadata by \code{col_subtype}, optionally
+orders subtypes according to \code{levels_subtype}, builds normalized
+expression matrices via \code{\link{make_subcell_expr}}, and verifies that
+row identifiers align across subtypes.
 }

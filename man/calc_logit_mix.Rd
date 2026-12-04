@@ -2,14 +2,20 @@
 % Please edit documentation in R/subcellular.R
 \name{calc_logit_mix}
 \alias{calc_logit_mix}
-\title{Calculae logit mixture.}
+\title{Calculate logit mixture.}
 \usage{
 calc_logit_mix(df, k = 2, eps = 1e-04, seed = 42)
 }
 \arguments{
-\item{df}{A data frame.}
+\item{df}{Data frame containing \code{sub_location} and \code{purity}
+columns.}
 
-\item{k}{The number of Gaussian components.}
+\item{k}{Number of Gaussian components.}
+
+\item{eps}{Small numerical tolerance used for stability or boundary
+handling.}
+
+\item{seed}{Random seed for reproducible mixture estimation.}
 }
 \description{
 Not used.

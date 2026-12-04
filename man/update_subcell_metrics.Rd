@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{update_subcell_metrics}
 \alias{update_subcell_metrics}
-\title{Update subcellular purity, entropy and localization scores.}
+\title{Update subcellular purity, entropy, and localization scores.}
 \usage{
 update_subcell_metrics(
   id = "gene",
@@ -13,55 +13,53 @@ update_subcell_metrics(
   col_order = NULL,
   levels_subtype = NULL,
   df_ref = NULL,
+  exclude_chess_np_mito = FALSE,
   scale_log2r = TRUE,
   impute_na = FALSE,
   ...
 )
 }
 \arguments{
-\item{id}{An identifier.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{filepath}{The filepath to protein \code{Trend} results.}
+\item{filepath}{File path to protein \code{Trend} results. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 
-\item{files}{The filenames to protein \code{Trend} results.}
+\item{files}{Optional character vector of filenames in \code{filepath} for
+protein \code{Trend} results.}
 
-\item{col_select}{Not used. The column key in metadata linked to the
-information of sample being selected.}
+\item{col_select}{Not used. Column key in metadata linked to whether a
+sample is selected.}
 
-\item{levels_subtype}{The levels of sample subtypes.}
+\item{col_order}{Column key in metadata linked to sample ordering.}
 
-\item{df_ref}{A data frame of marker proteins.}
+\item{levels_subtype}{Factor or character levels of sample subtypes.}
 
-\item{scale_log2r}{Not used. Logical; scale log2Ratio values or not.}
+\item{df_ref}{Optional data frame of marker proteins. Loaded automatically from
+package data when \code{NULL}.}
 
-\item{impute_na}{Not used. Loigcal; impute missing values or not.}
+\item{exclude_chess_np_mito}{Logical; whether to exclude mitochondrial
+proteins found in an NP fraction in ChESS.}
 
-\item{...}{Additional arguments.}
+\item{scale_log2r}{Not used. Logical; whether to scale log2-ratio values.}
 
-\item{col_group}{The column key in metadata linked to the information of
-  sample groups.
+\item{impute_na}{Not used. Logical; whether to impute missing values.}
 
-  Not used since its values can be changed from run to run by users. To
-  decide, use the first values under the column \code{"col_group"}.}
+\item{...}{Additional arguments passed downstream.}
 
-\item{col_oder}{The column key in metadata linked to the information of
-sample orders.}
+\item{col_group}{Not used. Column key in metadata linked to sample groups.
+Because values can change from run to run, the active column name is read
+from the first entry of \code{df[["col_group"]]}.}
 
-\item{col_fraction}{The column key in metadata linked to the information of
-sample subcellular fractions.}
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 
-\item{col_subtype}{The column key in metadata linked to the information of
-sample subtypes or treatment conditions.
-
-Not used. See also parameter \code{col_group}.}
-
-\item{exclude_chess_np_mito}{Logical; exclude mitochondrial proteins that
-were found in an NP fraction in ChESS.}
+\item{col_subtype}{Not used. Column key in metadata for sample subtypes or
+treatment conditions; determined from \code{df[["col_subtype"]]}.}
 }
 \description{
-Also update trend results under sub directory \code{subcell_update}.
+Also updates trend results under the subdirectory \code{subcell_update}.
 }
 \examples{
 \donttest{

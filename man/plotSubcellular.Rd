@@ -40,112 +40,85 @@ plotSubcellular(
 )
 }
 \arguments{
-\item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
-\code{prot_acc} and \code{gene}.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{dat_dir}{A character string to the working directory. The default is to
-match the value under the global environment.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{levels_group}{The factor levels of the values under the column 'group'
-in trend outputs for ordering on the X-axis. If not NULL, the levels will
-overwrite the order specified by the combination of \code{col_order} and
-\code{group}.}
+\item{levels_group}{Factor or character levels of sample groups.}
 
-\item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
-Samples corresponding to non-empty entries under \code{col_group} will be
-used for sample grouping in the indicated analysis. At the NULL default, the
-column key \code{Group} will be used. No data annotation by groups will be
-performed if the fields under the indicated group column is empty.}
+\item{col_group}{Column key in metadata linked to sample groups.}
 
-\item{col_order}{Character string to a column key in \code{expt_smry.xlsx}.
-Numeric values under which will be used for the left-to-right arrangement of
-samples in graphic outputs or top-to-bottom arrangement in text outputs. At
-the NULL default, the column key \code{Order} will be used. If values under
-column \code{Order} are left blank, samples will be ordered by their names.}
+\item{col_order}{Column key in metadata linked to sample ordering.}
 
-\item{col_cluster}{The column key of cluster nodes.}
+\item{col_cluster}{Column key of cluster nodes.}
 
-\item{levels_fraction}{The levels of subcellular fractions.}
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 
-\item{tie_method}{The method to handle ties.}
+\item{levels_fraction}{Factor levels of subcellular fractions.}
 
-\item{label_scheme_sub}{A data frame. Subset entries from \code{label_scheme}
-for selected samples.}
+\item{col_subtype}{Column key in metadata for sample subtypes or treatment
+conditions.}
 
-\item{n_clust}{Numeric vector; the cluster ID(s) corresponding to
-\code{\link{anal_prnTrend}} for visualization. At the NULL default, all
-available cluster IDs will be used.}
+\item{levels_subtype}{Factor levels of sample subtypes.}
+
+\item{levels_ref_compartments}{Factor levels of reference subcellular
+compartments.}
+
+\item{tie_method}{Method used to handle ties.}
+
+\item{label_scheme_sub}{Metadata data frame describing sample labels and
+subtypes.}
+
+\item{n_clust}{Optional number of clusters used to filter trend files.}
 
 \item{panel_ids}{Panel IDs for plotting.}
 
-\item{pat}{A pattern of input files.}
+\item{pat}{Regex pattern matching input trend files.}
 
-\item{ext}{The extension of input files.}
+\item{ext}{Extension of input files.}
 
-\item{data_type}{The type of data.}
+\item{data_type}{Type of data (e.g., \code{"Trend"}).}
 
-\item{scale_log2r}{Logical; at the TRUE default, input files with
-\code{_Z[...].txt} in name will be used. Otherwise, files with
-\code{_N[...].txt} in name will be taken. An error will be thrown if no
-files are matched under given conditions.}
+\item{scale_log2r}{Logical; whether log2-ratio values are scaled.}
 
-\item{complete_cases}{Logical; if TRUE, only cases that are complete with no
-missing values will be used. The default is FALSE.}
+\item{complete_cases}{Logical; whether to restrict to complete cases.}
 
-\item{impute_na}{Logical; at the TRUE default, input files with
-\code{_impNA[...].txt} in name will be loaded. Otherwise, files without
-\code{_impNA} in name will be taken. An error will be thrown if no files are
-matched under given conditions.}
+\item{impute_na}{Logical; whether missing values are imputed.}
 
-\item{df2}{Character vector or string; the name(s) of secondary data file(s).
-An informatic task, i.e. \code{anal_prnTrend(...)} against a primary
-\code{df} generates secondary files such as
-\code{Protein_Trend_Z_nclust6.txt} etc. See also \code{\link{prnHist}} for
-the description of a primary \code{df}; \code{\link{normPSM}} for the lists
-of \code{df} and \code{df2}.}
+\item{df2}{Optional trend data frame or file specification.}
 
-\item{filepath}{Use system default.}
+\item{filepath}{File path to input and output trend results. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 
-\item{filename}{A representative file name to outputs. By default, it will be
-determined automatically by the name of the current call.}
+\item{filename}{Optional output filename used to derive prefix and suffix.}
 
-\item{qt}{The quantile of protein localization scores within a leading
+\item{type_supervision}{Supervision mode passed downstream (e.g.,
+\code{"both"}).}
+
+\item{qt}{Quantile of protein localization scores within a leading
 subcellular compartment for thresholding subcellular compartment
 specificity.}
 
-\item{min_prob_co}{A default probability cut-off between high and low probability
-profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
-both} in supervised learning.}
+\item{min_prob_co}{Default probability cut-off between high and low
+probability profiles for use at \code{method_prob_co = "static"} and
+\code{type_supervision = "both"} in supervised learning.}
 
-\item{method_prob_co}{A method to determine \code{min_prob_co} in supervised
-learning. At \code{static}, \code{min_prob_co} will be used. At \code{dynmaic},
-\code{min_prob_co} will be obtained dynamically from data.}
+\item{method_prob_co}{Method to determine \code{min_prob_co} in supervised
+learning. With \code{"static"}, \code{min_prob_co} is used directly; with
+\code{"dynamic"}, \code{min_prob_co} is obtained dynamically from data.}
 
-\item{threshold}{Threshold of the left tail of the higher probability
-profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
-both} in supervised learning.}
+\item{threshold}{Threshold of the left tail of the higher probability profile
+in two-logit mixtures at \code{method_prob_co = "dynamic"} and
+\code{type_supervision = "both"} in supervised learning.}
 
-\item{make_plot}{Logical; to bypass the plotting at FALSE.}
+\item{make_plot}{Logical; set to \code{FALSE} to bypass plotting.}
 
-\item{theme}{A
-\href{https://ggplot2.tidyverse.org/reference/ggtheme.html}{ggplot2} theme,
-i.e., theme_bw(), or a custom theme. At the NULL default, a system theme
-will be applied.}
+\item{theme}{Optional \code{ggplot2} theme object; defaults to
+\code{ggplot2::theme_bw()}.}
 
-\item{...}{\code{filter2_}: Variable argument statements for the row
-filtration against data in secondary file(s) of
-\code{[...]Protein_Trend_[...].txt}. See also \code{\link{prnGSPAHM}} for
-the format of \code{filter2_} statements. \cr \cr \code{arrange2_}: Variable
-argument statements for the row ordering against data in secondary file(s)
-of \code{[...]Protein_Trend_[...].txt}. See also \code{\link{prnGSPAHM}} for
-the format of \code{arrange2_} statements. \cr \cr Additional parameters for
-use in \code{plot_} functions: \cr \code{ymin}, the minimum y at \code{log2}
-scale; \cr \code{ymax}, the maximum y at \code{log2} scale; \cr
-\code{ybreaks}, the breaks in y-axis at \code{log2} scale; \cr \code{nrow},
-the number of rows; \cr \code{width}, the width of plot; \cr \code{height},
-the height of plot; \cr \code{color}, the color of lines; \cr \code{alpha},
-the transparency of lines.}
+\item{...}{Additional arguments passed downstream.}
 }
 \description{
-Bar plots of median subcellular statistics.
+Summarizes localization scores across trend clusters and fractions, selects
+best compartment score cut-offs, and assigns subcellular locations.
 }

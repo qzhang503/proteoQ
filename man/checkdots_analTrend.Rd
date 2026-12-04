@@ -2,16 +2,22 @@
 % Please edit documentation in R/trends.R
 \name{checkdots_analTrend}
 \alias{checkdots_analTrend}
-\title{Check the dot-dot-dot of \link{anal_prnTrend}.}
+\title{Checks Ellipsis Arguments for Trend Clustering}
 \usage{
 checkdots_analTrend(choice, ...)
 }
 \arguments{
-\item{choice}{Character string; the clustering method in \code{c("cmeans",
-"clara", "kmeans", "pam", "fanny")}. The default is "cmeans".}
+\item{choice}{Character scalar specifying the clustering method (`"cmeans"`,
+`"clara"`, `"kmeans"`, `"pam"`, or `"fanny"`).}
 
-\item{...}{A character vector of argument(s) in \code{dots}.}
+\item{...}{Additional arguments passed to [anal_prnTrend()].}
+}
+\value{
+Called for its side effect of validating `...`; returns `NULL`
+  invisibly if valid.
 }
 \description{
-Stop if \code{...} contains disabled argument(s) for a given \code{choice}.
+Stops with an informative error if `...` supplies arguments that are
+disallowed or superseded for the selected clustering `choice` in
+[anal_prnTrend()].
 }

@@ -12,13 +12,16 @@ update_subell_by_contr(
 )
 }
 \arguments{
-\item{contr_elements}{Contrast elements.}
+\item{contr_elements}{Character vector of column names or contrast elements
+evaluated in \code{df}.}
 
-\item{contr_nm}{Contrast names.}
+\item{contr_nm}{Character string naming the contrast used to match target
+columns in \code{df}.}
 
-\item{df}{A data frame.}
+\item{df}{Data frame of subcellular protein or peptide results.}
 
-\item{FUN}{A logical function of \code{all} or \code{any}.}
+\item{FUN}{Logical aggregation function (\code{\link[base]{all}} or
+\code{\link[base]{any}}) applied across contrast elements per row.}
 }
 \description{
 A contrast can be nested.

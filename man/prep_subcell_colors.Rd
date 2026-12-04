@@ -7,7 +7,7 @@
 prep_subcell_colors(compartments)
 }
 \arguments{
-\item{compartments}{A set of subcellular compartments.}
+\item{compartments}{Character vector of subcellular compartment names.}
 }
 \description{
 Prepare subcellular color schemes.

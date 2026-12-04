@@ -22,20 +22,23 @@ locate_outliers <- function (df, range_colRatios = NULL)
 
 
 #' Locate outliers from a vector.
-#' 
-#' Do nothing at \eqn{n \le 2}.
-#' 
-#' @param x A numeric vector.
-#' @param k The number of suspected outliers.
-#' @param p The level of type-I error.
-locate_vec_outlier <- function (x, p = .05, k = 1L)
-{
+#'
+#' Applies Rosner's test when the number of non-missing values exceeds 25 and
+#' Dixon's test for sample sizes greater than 2 up to 25. Does nothing when
+#' \eqn{n \le 2}.
+#'
+#' @param x Numeric vector to test for outliers.
+#' @param p Type-I error rate (significance level).
+#' @param k Integer number of suspected outliers passed to Rosner's test.
+#' @return The input vector \code{x} after outlier detection/handling by
+#'   \code{Rosner_outliers} or \code{Dixon_outliers}, or unchanged if
+#'   \eqn{n \le 2}.
+locate_vec_outlier <- function(x, p = 0.05, k = 1L) {
   n <- sum(!is.na(x))
   
   if (n > 25L) {
     x <- Rosner_outliers(x = x, k = k, alpha = p)
-  } 
-  else if (n > 2L) {
+  } else if (n > 2L) {
     x <- Dixon_outliers(x = x, p = p)
   }
   
@@ -606,10 +609,17 @@ q_table <- function (p, probs, quants)
 }
 
 
-#' Outlier removals with Dixon's method
-#' 
-#' @param x A numeric vector.
-#' @param p A p-value cut-off.
+#' Outlier removals with Dixon's method.
+#'
+#' Iteratively applies \code{dixon_test(x, type = 0)} and replaces the most
+#' extreme high or low value with \code{NA_real_} while the p-value is below
+#' \code{p}, stopping once fewer than three non-missing values or fewer than
+#' two unique values remain.
+#'
+#' @param x Numeric vector to screen for outliers.
+#' @param p P-value cutoff for outlier removal.
+#' @return The numeric vector \code{x} with detected outliers set to
+#'   \code{NA_real_}.
 #' @examples
 #' \donttest{
 #' library(proteoQ)
@@ -617,22 +627,27 @@ q_table <- function (p, probs, quants)
 #' x <- c(0.0000000, 0.0000000, NA, 0.0000000, 0.2080097)
 #' x <- c(0.0000000, 0.0000000, 0.0000000, 0.2080097)
 #' x <- c(NA, NA, NA, 0.2080097)
-#' 
+#'
 #' Dixon_outliers(x)
 #' }
-Dixon_outliers <- function(x, p = .05) 
-{
+Dixon_outliers <- function(x, p = 0.05) {
   x2 <- x[!is.na(x)]
   
   if (length(x2) > 2L && length(unique(x2)) > 1L) {
     out <- dixon_test(x, type = 0)
     
-    while(out$p.value < p) {
-      if (out$alternative == "high") {
-        x[which.max(x)] <- NA_real_
+    while (!is.na(out$p.value) && out$p.value < p) {
+      if (identical(out$alternative, "high")) {
+        idx <- which.max(x)
       } else {
-        x[which.min(x)] <- NA_real_
+        idx <- which.min(x)
       }
+      
+      if (!length(idx)) {
+        break
+      }
+      
+      x[idx] <- NA_real_
       
       x2 <- x[!is.na(x)]
       
@@ -895,25 +910,32 @@ p_grubbs <- function (q, n, type = 10)
 }
 
 
-#' Outlier removals with Rosner's method
-#' 
-#' @param x A numeric vector.
-#' @param k The number of suspected outliers.
-#' @param alpha The level of type-I error.
-#' @param warn Logical; show warning message or not.
-Rosner_outliers <- function(x, k = 1L, alpha = 5E-2, warn = FALSE) 
-{
+#' Detect outliers in a numeric vector using Rosner's test.
+#'
+#' Runs \code{EnvStats::rosnerTest} when \code{x} has at least 10 unique
+#' values and sets any identified outlier positions to \code{NA_real_}.
+#'
+#' @param x Numeric vector to test for outliers.
+#' @param k Integer number of suspected outliers.
+#' @param alpha Significance level (type-I error rate).
+#' @param warn Logical; whether to show warning messages from
+#'   \code{EnvStats::rosnerTest}.
+#' @return The numeric vector \code{x} with detected outliers replaced by
+#'   \code{NA_real_}.
+Rosner_outliers <- function(x, k = 1L, alpha = 5E-2, warn = FALSE) {
   if (length(unique(x)) < 10L) {
     return(x)
   }
-
+  
   # may get warnings with NA being an outlier
-  gofOutlier_obj <- 
+  gofOutlier_obj <-
     EnvStats::rosnerTest(x = x, k = k, alpha = alpha, warn = warn)
   
   if (gofOutlier_obj$n.outliers) {
-    Index <- with(gofOutlier_obj$all.stat, Obs.Num[Outlier == TRUE])
-    x[Index] <- NA_real_
+    all_stat <- gofOutlier_obj$all.stat
+    obs_idx <- all_stat$Obs.Num[which(all_stat$Outlier)]
+    # obs_idx <- obs_idx[!is.na(obs_idx) & obs_idx >= 1L & obs_idx <= length(x)]
+    x[obs_idx] <- NA_real_
   }
   
   x

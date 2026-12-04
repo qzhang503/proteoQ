@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{plot_sc}
 \alias{plot_sc}
-\title{Plot subcellular heat map without highlighting markers.}
+\title{Plot subcellular UMAP without highlighting markers.}
 \usage{
 plot_sc(
   polygons = NULL,
@@ -37,39 +37,59 @@ plot_sc(
 )
 }
 \arguments{
-\item{polygons}{The vertices of polygons.}
+\item{polygons}{Optional list of polygon vertices defining regions in UMAP
+space.}
 
-\item{df}{A data frame combining UMAP, marker and trend results.}
+\item{df}{Data frame combining UMAP coordinates, marker annotations, and
+classification/trend results.}
 
-\item{col_pred}{The prediction column.}
+\item{col_pred}{Column key encoding predicted subcellular locations.}
 
-\item{col_subtype}{Column key of sample types.}
+\item{levels_pred}{Character vector specifying the factor levels of
+predictions.}
 
-\item{levels_subtype}{The levels of sub_type.}
+\item{col_subtype}{Column key of sample subtypes.}
 
-\item{col_fraction}{The column key in metadata to subcellular fractions.}
+\item{levels_subtype}{Factor levels of sample subtypes.}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 
-\item{filepath}{A file path of inputs and outputs. Automatically determined
-at \code{NULL}.}
+\item{levels_fraction}{Factor levels of subcellular fractions or
+compartments.}
 
-\item{fn_prefix}{A file name prefix.}
+\item{colors_frac}{Named color vector mapping subcellular fractions to
+colors.}
 
-\item{fn_suffix}{A file name suffix.}
+\item{filepath}{File path for inputs and outputs. Automatically determined
+from \code{dat_dir} when \code{NULL}.}
 
-\item{alpha}{The levels of transparency for uses in ggplot2.}
+\item{fn_prefix}{Output filename prefix.}
 
-\item{width_sep}{The width of a plot separated by compartments.}
+\item{fn_suffix}{Output filename suffix (e.g., \code{"png"}).}
 
-\item{height_sep}{The height of a plot separated by compartments.}
+\item{break_width}{Numeric axis break interval.}
 
-\item{width_combined}{The width of a combined plot.}
+\item{drop}{Logical; whether to drop unused factor levels in scales or
+facets.}
 
-\item{height_combined}{The height of a combined plot.}
+\item{hide_grids}{Logical; whether to hide plot grid lines.}
 
-\item{...}{Additional parameters for plot controls.}
+\item{alpha}{Numeric transparency level in \code{[0, 1]} passed to
+\code{ggplot2}.}
+
+\item{width_sep}{Width of plots separated by compartments/facets.}
+
+\item{height_sep}{Height of plots separated by compartments/facets.}
+
+\item{width_combined}{Width of the combined plot.}
+
+\item{height_combined}{Height of the combined plot.}
+
+\item{...}{Additional parameters for plot controls (e.g., \code{ncol},
+\code{nrow}, \code{size}, \code{width}, \code{height}, \code{dpi},
+\code{xmin}, \code{xmax}, \code{ymin}, \code{ymax}, \code{col_group},
+\code{dat_dir}).}
 }
 \description{
-Plot subcellular heat map without highlighting markers.
+Plot subcellular UMAP without highlighting markers.
 }

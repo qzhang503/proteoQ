@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{find_supervised_prob_co}
 \alias{find_supervised_prob_co}
-\title{Calculae Gaussian mixture.}
+\title{Calculate Gaussian mixture cut-off in logit space.}
 \usage{
 find_supervised_prob_co(
   df,
@@ -14,22 +14,26 @@ find_supervised_prob_co(
 )
 }
 \arguments{
-\item{df}{A data frame.}
+\item{df}{Data frame containing \code{sub_location} and \code{purity}
+columns.}
 
-\item{k}{The number of Gaussian components.}
+\item{k}{Number of Gaussian mixture components.}
 
-\item{threshold}{Threshold of the left tail of the higher probability
-profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
-both} in supervised learning.}
+\item{threshold}{Threshold of the left tail of the higher probability profile
+in two-logit mixtures at \code{method_prob_co = "dynamic"} and
+\code{type_supervision = "both"} in supervised learning.}
 
-\item{min_prob_co}{A default probability cut-off between high and low probability
-profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
-both} in supervised learning.}
+\item{min_prob_co}{Default probability cut-off between high and low
+probability profiles for use at \code{method_prob_co = "static"} and
+\code{type_supervision = "both"} in supervised learning.}
 
-\item{eps}{An error tolerance.}
+\item{eps}{Small boundary tolerance used to clamp \code{purity} away from
+\code{0} and \code{1} before logit transformation.}
 
-\item{seed}{A random seed.}
+\item{seed}{Random seed for reproducible mixture estimation.}
 }
 \description{
-Calculae Gaussian mixture.
+Fits a two-component Gaussian mixture model to logit-transformed
+\code{purity} values and solves for a probability cut-off based on posterior
+component membership and \code{threshold}.
 }

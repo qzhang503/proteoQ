@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{hassign_compartment_to_trend_cluster}
 \alias{hassign_compartment_to_trend_cluster}
-\title{Helper of \link{assign_compartment_to_trend_cluster}.}
+\title{Helper for \link{assign_compartment_to_trend_cluster}.}
 \usage{
 hassign_compartment_to_trend_cluster(
   df_med = NULL,
@@ -20,21 +20,16 @@ hassign_compartment_to_trend_cluster(
 )
 }
 \arguments{
-\item{df_med}{A median description of localization scores by modules.}
+\item{df_med}{Data frame containing median-summarized localization scores by
+cluster/module.}
 
-\item{col_subtype}{Only applicable to subcellular data analysis for assessing
-sub-group fraction purity etc. Character string to a column key in
-\code{expt_smry.xlsx} indicating sample subtypes linked to subcellular
-fractions. This is needed, e.g., when each subcellular fraction contain
-multiple subtypes of control, treated etc. and purity will be asssessed
-independently.}
+\item{col_subtype}{Character scalar naming a column in `expt_smry.xlsx`
+indicating sample subtypes within subcellular fractions when purity is
+assessed independently per subtype.}
 
-\item{col_fraction}{Only applicable to subcellular data analysis for
-  assessing fraction purity etc. Character string to a column key in
-  \code{expt_smry.xlsx} indicating subcellular fractions. No calculation of
-  subcellular location score at the \code{NULL} default.
-
-  Suggest, e.g., the corresponding column key \code{Fraction} in metadata.}
+\item{col_fraction}{Character scalar naming a column in `expt_smry.xlsx`
+indicating subcellular fractions for fraction purity assessment. `NULL`
+skips subcellular location score calculation.}
 
 \item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
 Samples corresponding to non-empty entries under \code{col_group} will be
@@ -48,14 +43,15 @@ samples in graphic outputs or top-to-bottom arrangement in text outputs. At
 the NULL default, the column key \code{Order} will be used. If values under
 column \code{Order} are left blank, samples will be ordered by their names.}
 
-\item{col_cluster}{The column key of cluster nodes.}
+\item{col_cluster}{Column key of cluster nodes.}
 
-\item{col_x}{The column name of X values.}
+\item{col_x}{Column name of X values.}
 
-\item{col_y}{The column name of Y values for summarization.}
+\item{col_y}{Column name of Y values used for summarization.}
 
-\item{tie_method}{A method handling ties in localization scores.}
+\item{tie_method}{Method for handling ties in localization scores.}
 }
 \description{
-Helper of \link{assign_compartment_to_trend_cluster}.
+Assigns primary subcellular compartments across sample subtypes (when
+available) and returns the summarized score table alongside column keys.
 }

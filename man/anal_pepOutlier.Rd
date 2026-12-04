@@ -46,8 +46,8 @@ samples in graphic outputs or top-to-bottom arrangement in text outputs. At
 the NULL default, the column key \code{Order} will be used. If values under
 column \code{Order} are left blank, samples will be ordered by their names.}
 
-\item{p_outlier}{Type-I error in outlier assessment. Set p = 1.0 to skip
-outlier removals.}
+\item{p_outlier}{Numeric scalar specifying the Type-I error threshold for
+outlier assessment. Set to `1.0` to skip outlier removal. Default is `0.05`.}
 
 \item{min_n}{The minimal number of peptides under a protein for
 consideration.}
@@ -86,21 +86,12 @@ require the fields of significance p-values, the \code{df} will be one of
 determined automatically by the name of the calling function and the value
 of \code{id} in the \code{call}.}
 
-\item{filename}{A file name to output results. The default is
-\code{Peptide_pVals.txt} for peptides and \code{Protein_pVals} for proteins.}
+\item{filename}{File name for saving results. Defaults to `Peptide_pVals.txt`
+for peptides and `Protein_pVals.txt` for proteins.}
 
-\item{...}{User-defined formulas for linear modeling. The syntax starts with a
-tilde, followed by the name of an available column key in
-\code{expt_smry.xlsx} and square brackets. The contrast groups are then
-quoted with one to multiple contrast groups separated by commas. The
- default column key is \code{Term} in \code{expt_smry.xlsx}: \cr \code{~
- Term["A - C", "B - C"]}. \cr \cr Additive random effects are indicated by
-\code{+ (1|col_key_1) + (1|col_key_2)}... Currently only a syntax of single
- contrast are supported for uses with random effects: \cr \code{~ Term["A -
- C"] + (1|col_key_1) + (1|col_key_2)} \cr \cr \code{filter_}: Logical
-expression(s) for the row filtration against data in a primary file of
-\code{Peptide[_impNA].txt} or \code{Protein[_impNA].txt}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements.}
+\item{...}{User-defined formulas for linear modeling (`~ Term["A - C", "B -
+C"]`), optional additive random effects (`+ (1|col_key_1) +
+(1|col_key_2)`), and `filter_` or `arrange_` expressions.}
 
 \item{p}{A significance level for assessing outliers.}
 }

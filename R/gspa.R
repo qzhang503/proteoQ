@@ -436,7 +436,7 @@ add_subcell <- function (
     
     df_trend_updated <- res_tether[[1]]
     
-    rm(list = c("df_tether", "rows", "res_tether"))
+    rm(list = c("df_tether", "res_tether"))
   } else {
     df_trend_updated <- df_trend
   }

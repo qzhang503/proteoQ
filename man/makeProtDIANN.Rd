@@ -2,7 +2,7 @@
 % Please edit documentation in R/peptable.R
 \name{makeProtDIANN}
 \alias{makeProtDIANN}
-\title{Make DIANN protein table.}
+\title{Makes a DIA-NN Protein Table}
 \usage{
 makeProtDIANN(
   dat_dir = NULL,
@@ -13,21 +13,34 @@ makeProtDIANN(
 )
 }
 \arguments{
-\item{dat_dir}{A character string to the working directory. The default is to
-match the value under the global environment.}
+\item{dat_dir}{Character scalar. Path to the data directory containing
+`label_scheme_full.rda`, `acc_lookup.rda`, `Peptide/prot_n_pep.txt`, and
+the DIA-NN matrix file. If `NULL`, defaults to [get_gl_dat_dir()].}
 
-\item{fasta}{Character string(s) to the name(s) of fasta file(s) with
-prepended directory path. The \code{fasta} database(s) need to match those
-used in MS/MS ion search. There is no default and users need to provide the
-correct file path(s) and name(s).}
+\item{fasta}{Character scalar or path(s) to FASTA database file(s) used for
+tryptic peptide counting when `add_ibaq = TRUE`.}
 
-\item{add_ibaq}{Logical; adds iBAQ value or not.}
+\item{add_ibaq}{Logical. If `TRUE`, computes iBAQ values from `fasta` and
+writes `iBAQ.txt` to `dat_dir`. Default is `TRUE`.}
 
-\item{type_int}{Character string; the type of intensities for iBAQ
-calculations. The value is either \code{I} or \code{N_I}.}
+\item{type_int}{Character scalar specifying the intensity prefix used for
+iBAQ calculations. Must be `"N_I"` or `"I"`. Default is `"N_I"`.}
 
-\item{...}{Additional arguments.}
+\item{...}{Additional arguments captured for call logging.}
+}
+\value{
+Invisibly returns the processed protein data frame (`df`).
 }
 \description{
-Make DIANN protein table.
+Reads a DIA-NN gene- or protein-group matrix (`report.gg_matrix*.tsv` or
+`report.pg_matrix*.tsv`), aggregates LC-MS runs, computes normalized
+intensities, log2 ratios, and z-scores, joins protein/gene annotations and
+peptide counts, and optionally calculates iBAQ values.
+}
+\details{
+Determines grouping (`"gene"` or `"prot_acc"`) from the `group_pep_by`
+argument used in `makePepDIANN` (defaulting to `"gene"`). Reads
+`report.gg_matrix*.tsv` when grouped by `"gene"` or `report.pg_matrix*.tsv`
+when grouped by `"prot_acc"`, joins `acc_lookup` and `Peptide/prot_n_pep.txt`,
+and writes `Protein/Protein.txt` under `dat_dir`.
 }

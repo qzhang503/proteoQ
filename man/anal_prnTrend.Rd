@@ -4,7 +4,7 @@
 \alias{anal_pepTrend}
 \alias{anal_prnTrend}
 \alias{plot_pepTrend}
-\title{Trend analysis of peptide data.}
+\title{Trend Analysis of Peptide Data}
 \usage{
 anal_pepTrend(
   dat_dir = NULL,
@@ -70,7 +70,8 @@ plot_pepTrend(
 )
 }
 \arguments{
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Character scalar. Path to the data directory. If `NULL`,
+defaults to [get_gl_dat_dir()].}
 
 \item{col_select}{Character string to a column key in \code{expt_smry.xlsx}.
 At the \code{NULL} default, the column key of \code{Select} in
@@ -91,36 +92,30 @@ samples in graphic outputs or top-to-bottom arrangement in text outputs. At
 the NULL default, the column key \code{Order} will be used. If values under
 column \code{Order} are left blank, samples will be ordered by their names.}
 
-\item{col_fraction}{Only applicable to subcellular data analysis for
-  assessing fraction purity etc. Character string to a column key in
-  \code{expt_smry.xlsx} indicating subcellular fractions. No calculation of
-  subcellular location score at the \code{NULL} default.
+\item{col_fraction}{Character scalar naming a column in `expt_smry.xlsx`
+indicating subcellular fractions for fraction purity assessment. `NULL`
+skips subcellular location score calculation.}
 
-  Suggest, e.g., the corresponding column key \code{Fraction} in metadata.}
+\item{col_subtype}{Character scalar naming a column in `expt_smry.xlsx`
+indicating sample subtypes within subcellular fractions when purity is
+assessed independently per subtype.}
 
-\item{col_subtype}{Only applicable to subcellular data analysis for assessing
-sub-group fraction purity etc. Character string to a column key in
-\code{expt_smry.xlsx} indicating sample subtypes linked to subcellular
-fractions. This is needed, e.g., when each subcellular fraction contain
-multiple subtypes of control, treated etc. and purity will be asssessed
-independently.}
+\item{cluster_data}{Logical. If `TRUE`, runs unsupervised clustering. Set to
+`FALSE` to return aggregated `log2Ratio` and intensity data without
+clustering. Default is `TRUE`.}
 
-\item{cluster_data}{Logical; to cluster data or not. The default is
-\code{TRUE}. Set \code{cluster_data = FALSE} To return only aggregated
-log2Ratio and intensity data without further clustering.}
+\item{choice}{Character scalar specifying the clustering algorithm. Must be
+one of `"cmeans"`, `"clara"`, `"kmeans"`, `"pam"`, or `"fanny"`. Default
+is `"cmeans"`.}
 
-\item{choice}{Character string; the clustering method in \code{c("cmeans",
-"clara", "kmeans", "pam", "fanny")}. The default is "cmeans".}
+\item{n_clust}{Numeric vector specifying cluster count(s). If `NULL`, the
+number of clusters is estimated via [cluster::clusGap()]. Overrides
+`centers` in [e1071::cmeans()] or [stats::kmeans()] and `k` in
+[cluster::clara()] or [cluster::pam()].}
 
-\item{n_clust}{Numeric vector; the number(s) of clusters that data will be
-divided into. At the NULL default, it will be determined by the gap method
-in \code{\link[cluster]{clusGap}}. The \code{n_clust} overwrites the
-argument \code{centers} in \code{\link[e1071]{cmeans}}.}
-
-\item{group_data_by}{The type of values (\code{"ratio"} or
-\code{"intensity"})for clustering. \code{log2Ratio} are used at
-\code{group_data_by = "ratio"} and apex-normalized intensity at
-\code{group_data_by = "intensity"}.}
+\item{group_data_by}{Character scalar specifying whether clustering uses
+`"ratio"` (`log2Ratio`) or `"intensity"` (apex-normalized intensity).
+Default is `"ratio"`.}
 
 \item{scale_log2r}{Logical; if TRUE, adjusts \code{log2FC} to the same scale
 of standard deviation across all samples. The default is TRUE. At
@@ -130,15 +125,14 @@ be used.}
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}
 
-\item{impute_na}{Logical; if TRUE, data with the imputation of missing values
-will be used. The default is FALSE.}
+\item{impute_na}{Logical. If `TRUE`, uses data with imputed missing values.
+Default is `FALSE`.}
 
-\item{impute_group_na}{Logical; if TRUE, impute (intensity) values that are
-exclusively NA under a sample group. The sample grouping is defined under
-\code{label_scheme}.}
+\item{impute_group_na}{Logical; if `TRUE`, impute intensity values that are
+exclusively `NA` within a sample group defined in `label_scheme`.}
 
-\item{p_outlier}{Type-I error in outlier assessment. Set p = 1.0 to skip
-outlier removals.}
+\item{p_outlier}{Numeric scalar specifying the Type-I error threshold for
+outlier assessment. Set to `1.0` to skip outlier removal. Default is `0.05`.}
 
 \item{df}{The name of a primary data file. By default, it will be determined
 automatically after matching the types of data and analysis with an
@@ -150,41 +144,40 @@ require the fields of significance p-values, the \code{df} will be one of
 \code{c("Peptide_pVal.txt", "Peptide_impNA_pVal.txt", "Protein_pVal.txt",
 "protein_impNA_pVal.txt")}.}
 
-\item{filepath}{Use system default.}
+\item{filepath}{Character scalar specifying the output directory path. If
+`NULL`, defaults to `file.path(dat_dir, "Protein", "Trend")`.}
 
 \item{filename}{A representative file name to outputs. By default, it will be
 determined automatically by the name of the current call.}
 
-\item{...}{\code{filter_}: Variable argument statements for the row
-filtration against data in a primary file linked to \code{df}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-\code{arrange_}: Variable argument statements for the row ordering against
-data in a primary file linked to \code{df}. See also \code{\link{prnHM}}
-for the format of \code{arrange_} statements. \cr \cr Additional arguments
-for \link[e1071]{cmeans}, \link[stats]{kmeans}, \link[cluster]{clara},
-\link[cluster]{pam}. Note that \code{centers} in \link[e1071]{cmeans} or
-\link[stats]{kmeans} is replaced with \code{n_clust}. The same applies to
-\code{k} in \link[cluster]{clara} or \link[cluster]{pam}. \cr With
-\link[e1071]{cmeans}, \code{m} is according to Schwaemmle and Jensen if not
-provided; \cr \code{x} is disabled with input data being determined
-automatically.}
+\item{...}{Additional arguments:
+- `filter_`: Row-filtering expressions against the linked primary table; see
+  [normPSM()].
+- `arrange_`: Row-ordering expressions against the linked primary table; see
+  [prnHM()].
+- Algorithm-specific arguments forwarded to [e1071::cmeans()],
+  [stats::kmeans()], [cluster::clara()], or [cluster::pam()]. For
+  [e1071::cmeans()], `m` follows Schwaemmle and Jensen when omitted, and
+  `x` is determined automatically.}
 
-\item{type}{The type of data: either \code{Protein} or \code{Peptide}.}
+\item{type}{Character scalar specifying the data level (`"Protein"` or
+`"Peptide"`).}
 }
 \value{
-Classified \code{log2FC}.
+Classified `log2FC` / trend analysis results.
 }
 \description{
-Unsupervised clustering of \code{log2FC} or \code{Intensity}.
+Performs unsupervised clustering of `log2FC` or `Intensity` values across
+conditions or time points for peptide-level data.
 
-Unsupervised clustering of \code{log2FC} or \code{Intensity}.
+Performs unsupervised clustering of `log2FC` or `Intensity` values across
+conditions or time points.
 
-#'Plots the trends of protein expressions from
-\code{\link{anal_pepTrend}}.
+Plots trend trajectories from peptide-level trend clustering results
+produced by [anal_pepTrend()].
 }
 \details{
-The option of \code{complete_cases} will be forced to \code{TRUE} at
-\code{impute_na = FALSE}
+When `impute_na = FALSE`, `complete_cases` is forced to `TRUE`.
 }
 \examples{
 \donttest{
@@ -428,66 +421,32 @@ cluego(
 }
 }
 \seealso{
-\emph{Metadata} \cr \code{\link{load_expts}} for metadata
-  preparation and a reduced working example in data normalization \cr
+*Metadata*: [load_expts()] for metadata preparation and a reduced working
+example in data normalization.
 
-  \emph{Data normalization} \cr \code{\link{normPSM}} for extended examples
-  in PSM data normalization \cr \code{\link{PSM2Pep}} for extended examples
-  in PSM to peptide summarization \cr \code{\link{mergePep}} for extended
-  examples in peptide data merging \cr \code{\link{standPep}} for extended
-  examples in peptide data normalization \cr \code{\link{Pep2Prn}} for
-  extended examples in peptide to protein summarization \cr
-  \code{\link{standPrn}} for extended examples in protein data normalization.
-  \cr \code{\link{purgePSM}} and \code{\link{purgePep}} for extended examples
-  in data purging \cr \code{\link{pepHist}} and \code{\link{prnHist}} for
-  extended examples in histogram visualization. \cr
-  \code{\link{extract_raws}} and \code{\link{extract_psm_raws}} for
-  extracting MS file names \cr
+*Data normalization*: [normPSM()], [PSM2Pep()], [mergePep()], [standPep()],
+[Pep2Prn()], [standPrn()], [purgePSM()], [purgePep()], [pepHist()],
+[prnHist()], [extract_raws()], and [extract_psm_raws()].
 
-  \emph{Variable arguments of `filter_...`} \cr \code{\link{contain_str}},
-  \code{\link{contain_chars_in}}, \code{\link{not_contain_str}},
-  \code{\link{not_contain_chars_in}}, \code{\link{start_with_str}},
-  \code{\link{end_with_str}}, \code{\link{start_with_chars_in}} and
-  \code{\link{ends_with_chars_in}} for data subsetting by character strings
-  \cr
+*Variable arguments of `filter_...`*: [contain_str()], [contain_chars_in()],
+[not_contain_str()], [not_contain_chars_in()], [start_with_str()],
+[end_with_str()], [start_with_chars_in()], and [ends_with_chars_in()].
 
-  \emph{Missing values} \cr \code{\link{pepImp}} and \code{\link{prnImp}} for
-  missing value imputation \cr
+*Missing values*: [pepImp()] and [prnImp()].
 
-  \emph{Informatics} \cr \code{\link{pepSig}} and \code{\link{prnSig}} for
-  significance tests \cr \code{\link{pepVol}} and \code{\link{prnVol}} for
-  volcano plot visualization \cr \code{\link{prnGSPA}} for gene set
-  enrichment analysis by protein significance pVals \cr \code{\link{gspaMap}}
-  for mapping GSPA to volcano plot visualization \cr \code{\link{prnGSPAHM}}
-  for heat map and network visualization of GSPA results \cr
-  \code{\link{prnGSVA}} for gene set variance analysis \cr
-  \code{\link{prnGSEA}} for data preparation for online GSEA. \cr
-  \code{\link{pepMDS}} and \code{\link{prnMDS}} for MDS visualization \cr
-  \code{\link{pepPCA}} and \code{\link{prnPCA}} for PCA visualization \cr
-  \code{\link{pepLDA}} and \code{\link{prnLDA}} for LDA visualization \cr
-  \code{\link{pepHM}} and \code{\link{prnHM}} for heat map visualization \cr
-  \code{\link{pepCorr_logFC}}, \code{\link{prnCorr_logFC}},
-  \code{\link{pepCorr_logInt}} and \code{\link{prnCorr_logInt}}  for
-  correlation plots \cr \code{\link{anal_prnTrend}} and
-  \code{\link{plot_prnTrend}} for trend analysis and visualization \cr
-  \code{\link{cluego}} for the visualization of \code{\link{anal_prnTrend}}
-  and \code{\link{plot_prnTrend}} via \code{Cytoscape/ClueGO} \cr
-  \code{\link{anal_pepNMF}}, \code{\link{anal_prnNMF}},
-  \code{\link{plot_pepNMFCon}}, \code{\link{plot_prnNMFCon}},
-  \code{\link{plot_pepNMFCoef}}, \code{\link{plot_prnNMFCoef}} and
-  \code{\link{plot_metaNMF}} for NMF analysis and visualization \cr
+*Informatics*: [pepSig()], [prnSig()], [pepVol()], [prnVol()], [prnGSPA()],
+[gspaMap()], [prnGSPAHM()], [prnGSVA()], [prnGSEA()], [pepMDS()],
+[prnMDS()], [pepPCA()], [prnPCA()], [pepLDA()], [prnLDA()], [pepHM()],
+[prnHM()], [pepCorr_logFC()], [prnCorr_logFC()], [pepCorr_logInt()],
+[prnCorr_logInt()], [anal_prnTrend()], [plot_prnTrend()], [cluego()],
+[anal_pepNMF()], [anal_prnNMF()], [plot_pepNMFCon()], [plot_prnNMFCon()],
+[plot_pepNMFCoef()], [plot_prnNMFCoef()], and [plot_metaNMF()].
 
-  \emph{Custom databases} \cr \code{\link{Uni2Entrez}} for lookups between
-  UniProt accessions and Entrez IDs \cr \code{\link{Ref2Entrez}} for lookups
-  among RefSeq accessions, gene names and Entrez IDs \cr
- \code{\link{prepGO}} for \code{\href{http://current.geneontology.org/products/pages/downloads.html}{gene
- ontology}} \cr
- \code{\link{prepMSig}} for \href{https://data.broadinstitute.org/gsea-msigdb/msigdb/release/7.0/}{molecular
- signatures} \cr
-  \code{\link{prepString}} and \code{\link{anal_prnString}} for STRING-DB \cr
+*Custom databases*: [Uni2Entrez()], [Ref2Entrez()], [prepGO()], [prepMSig()],
+[prepString()], and [anal_prnString()].
 
-  \emph{Column keys in PSM, peptide and protein outputs} \cr
-  system.file("extdata", "psm_keys.txt", package = "proteoQ") \cr
-  system.file("extdata", "peptide_keys.txt", package = "proteoQ") \cr
-  system.file("extdata", "protein_keys.txt", package = "proteoQ") \cr
+*Column keys in PSM, peptide and protein outputs*:
+`system.file("extdata", "psm_keys.txt", package = "proteoQ")`,
+`system.file("extdata", "peptide_keys.txt", package = "proteoQ")`, and
+`system.file("extdata", "protein_keys.txt", package = "proteoQ")`.
 }

@@ -2,24 +2,25 @@
 % Please edit documentation in R/subcellular.R
 \name{make_transloc_scatter}
 \alias{make_transloc_scatter}
-\title{Helper of making translocation scatter plots.}
+\title{Helper for making translocation scatter plots.}
 \usage{
 make_transloc_scatter(df, cdn_x, cdn_y, col_fraction, color_outlier, colors)
 }
 \arguments{
-\item{df}{A data frame.}
+\item{df}{Data frame containing pairwise condition values, fraction
+annotations, outlier flags, and gene identifiers.}
 
-\item{cdn_x}{The condition of X-axis.}
+\item{cdn_x}{Column name mapped to the X-axis condition.}
 
-\item{cdn_y}{The condition of Y-axis.}
+\item{cdn_y}{Column name mapped to the Y-axis condition.}
 
-\item{col_fraction}{The column key in metadata linked to the information of
-sample subcellular fractions.}
+\item{col_fraction}{Column key in metadata linked to sample subcellular
+fractions.}
 
-\item{color_outlier}{The color for uses with outliers.}
+\item{color_outlier}{Color used for outlier points.}
 
-\item{colors}{The color scheme.}
+\item{colors}{Named color vector mapping subcellular fractions to colors.}
 }
 \description{
-Helper of making translocation scatter plots.
+Helper for making translocation scatter plots.
 }

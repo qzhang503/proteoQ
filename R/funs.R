@@ -29,8 +29,10 @@
 # calc_avgpep
 #
 # $funs.R
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # [1] "#  [2] \"find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)\""
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # # #  [2] "find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)"
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # [1] "#  [2] \"find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)\""
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #  [2] "find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)"
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)
 # # # # # # # # # # # # # # # # # # # # # # # # # # # find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)
@@ -472,6 +474,8 @@
 # rowVars
 # filterData
 # find_contrast_elements
+# find_flat_contrast_elements
+# find_nested_contrast_elements
 # prepFml
 # prep_formula_design
 # find_formula_last
@@ -485,6 +489,7 @@
 # find_formula_new_levels
 # my_padj
 # lm_summary
+# check_contr_counts
 # check_contrast_names
 # hmodel_onechannel
 # model_onechannel
@@ -533,6 +538,7 @@
 # plot_prnSubcellular
 # svmSubcell
 # train_loc_svm
+# get_svm_pars
 # prepSubcell
 # smake_f10_umap
 # hmake_subcell_expr
@@ -572,15 +578,19 @@
 # $trends.R
 # checkdots_analTrend
 # find_trend_m
+#   to_string_arg
+#   replace_n_clust_arg
 # makeTrendRes
 # analTrend
 # prepTrend
 # calc_subcell_frac
+#   threshold_small
 # update_ls_by_col_order
 # make_renorm_data
 # find_trend_df2
 # plotTrend
 # plotTrend_sub
+#   eval_dot
 # anal_pepTrend
 # anal_prnTrend
 # plot_pepTrend
@@ -732,6 +742,7 @@
 # my_split2
 # my_tolower
 # my_toupper
+# isTRUE_vec
 #
 # $utils_mzion.R
 # find_mod_indexesQ

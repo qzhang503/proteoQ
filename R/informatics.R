@@ -541,7 +541,8 @@ info_anal <- function (id = "gene", id_gspa = "entrez", dat_dir = NULL,
     }
   } 
   else if (anal_type == "Model") {
-    function(method = "limma", flatten = TRUE, padj_method = "BH", 
+    function(method = "limma", flatten = TRUE, min_n_per_nested_group = 3L, 
+             padj_method = "BH", 
              var_cutoff = 1E-3, pval_cutoff = 1, logFC_cutoff = log2(1), 
              perc_baseline_intensity = 1E-4, abs_baselne_intensity = 10^5.5, 
              rm_allna = FALSE, ...) {
@@ -560,6 +561,7 @@ info_anal <- function (id = "gene", id_gspa = "entrez", dat_dir = NULL,
               filename = paste0(fn_prefix, ".", fn_suffix),
               method = method,
               flatten = flatten, 
+              min_n_per_nested_group = min_n_per_nested_group, 
               padj_method = padj_method, 
               var_cutoff = var_cutoff,
               pval_cutoff = pval_cutoff,

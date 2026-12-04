@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{find_tethers_by_subtype}
 \alias{find_tethers_by_subtype}
-\title{Find tetherome by subtype.}
+\title{Find tetherome proteins by sample subtype.}
 \usage{
 find_tethers_by_subtype(
   df,
@@ -18,30 +18,31 @@ find_tethers_by_subtype(
 )
 }
 \arguments{
-\item{df}{A data frame.}
+\item{df}{Input data frame containing UMAP coordinates, localization scores,
+and marker annotations.}
 
-\item{subtype}{A sample subtype.}
+\item{subtype}{Sample subtype value corresponding to \code{df}.}
 
-\item{polygons}{The vertices of polygons.}
+\item{polygons}{Named list of polygon vertices (\code{x} and \code{y}) by
+fraction for the given \code{subtype}.}
 
-\item{id}{An identifier.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{levels_ref_compartments}{The factor levels of subcellular
-compartments. Set \code{levels_ref_compartments = NULL} for automatic
-determination.}
+\item{levels_ref_compartments}{Factor levels of subcellular compartments.
+Set \code{levels_ref_compartments = NULL} for automatic determination.}
 
-\item{col_fraction}{The column key in metadata to subcellular fractions.}
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
+\item{levels_fraction}{Factor levels of subcellular fractions or
+compartments.}
 
-\item{col_subtype}{Column key of sample types.}
+\item{col_subtype}{Column key in metadata for sample subtypes.}
 
-\item{levels_subtype}{The levels of sub_type.}
+\item{levels_subtype}{Factor levels of sample subtypes.}
 
-\item{exclude_inside}{Logical; if TRUE, exclude points inside the polygon
-defined by \code{poly_x} and \code{poly_y}. Otherwise, exclude points
-outside of the polygon.}
+\item{exclude_inside}{Logical; if \code{TRUE}, exclude points inside the
+polygon; otherwise exclude points outside the polygon.}
 }
 \description{
-Find tetherome by subtype.
+Find tetherome proteins by sample subtype.
 }

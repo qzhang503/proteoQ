@@ -13,15 +13,18 @@ update_subcell_by_fml(
 )
 }
 \arguments{
-\item{fml_nm}{Formula name.}
+\item{fml_nm}{Character string naming the formula (optional; included for
+call-site consistency).}
 
-\item{fml}{Formula.}
+\item{fml}{Formula specification passed to \code{prepFml()}.}
 
-\item{df}{A data frame.}
+\item{df}{Data frame of subcellular protein or peptide results.}
 
-\item{label_scheme_sub}{Metadata.}
+\item{label_scheme_sub}{Metadata data frame describing sample labels and
+subtypes.}
 
-\item{FUN}{A logical function of \code{all} or \code{any}.}
+\item{FUN}{Logical aggregation function (\code{\link[base]{all}} or
+\code{\link[base]{any}}) passed to \code{update_subell_by_contr()}.}
 }
 \description{
 There can be multiple contrasts under a formula.

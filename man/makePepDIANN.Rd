@@ -2,7 +2,7 @@
 % Please edit documentation in R/peptable.R
 \name{makePepDIANN}
 \alias{makePepDIANN}
-\title{Makes DIANN peptide table.}
+\title{Makes a DIA-NN Peptide Table}
 \usage{
 makePepDIANN(
   dat_dir = NULL,
@@ -14,33 +14,38 @@ makePepDIANN(
 )
 }
 \arguments{
-\item{dat_dir}{A character string to the working directory. The default is to
-match the value under the global environment.}
+\item{dat_dir}{Character scalar. Path to the data directory containing
+`label_scheme_full.rda` and the DIA-NN report matrix. If `NULL`, defaults
+to [get_gl_dat_dir()].}
 
-\item{group_pep_by}{A character string specifying the method in peptide
-grouping. At the \code{prot_acc} default, descriptive statistics will be
-calculated based on the same \code{prot_acc} groups. At the \code{gene}
-alternative, proteins with the same gene name but different accession
-numbers will be treated as one group.}
+\item{group_pep_by}{Character scalar specifying the column used to count
+peptides per group (`prot_n_pep`). Must be one of `"gene"` or `"prot_acc"`.}
 
-\item{fasta}{Character string(s) to the name(s) of fasta file(s) with
-prepended directory path. The \code{fasta} database(s) need to match those
-used in MS/MS ion search. There is no default and users need to provide the
-correct file path(s) and name(s).}
+\item{fasta}{Character scalar or path to a FASTA database used for protein
+and peptide position annotation. Cannot be `NULL`.}
 
-\item{entrez}{Character string(s) to the name(s) of entrez file(s) with
-prepended directory path. At the \code{NULL} default, a convenience lookup
-is available for species among \code{c("human", "mouse", "rat")}. For other
-species, users need to provide the file path(s) and name(s) for the lookup
-table(s). See also \code{\link{Uni2Entrez}} and \code{\link{Ref2Entrez}} for
-preparing custom entrez files.}
+\item{entrez}{Optional Entrez annotation object or path passed to
+[annotPrn()].}
 
-\item{use_lowercase_aa}{Logical; if TRUE, modifications in amino acid residues
-will be abbreviated with lower-case and/or \code{^_~}. See the table below
-for details. The default is TRUE.}
+\item{use_lowercase_aa}{Logical. If `TRUE`, formats modified amino acids in
+lowercase via [add_diann_pepseqmod()]. Default is `FALSE`.}
 
-\item{...}{Additional arguments.}
+\item{...}{Additional arguments captured for call logging.}
+}
+\value{
+Invisibly returns the processed peptide data frame (`df`).
 }
 \description{
-Makes DIANN peptide table.
+Reads a combined DIA-NN precursor matrix (`report.pr_matrix*.tsv`), merges
+LC-MS runs and charge states, annotates proteins and peptide positions,
+computes normalized intensities, log2 ratios, and z-scores, and writes
+peptide-level output tables.
+}
+\details{
+Expects `label_scheme_full.rda` and a single matching
+`report.pr_matrix.*\\.tsv$` file inside `dat_dir`. Creates a `Peptide/`
+subdirectory under `dat_dir` and writes:
+- `Peptide/Peptide.txt`: Annotated peptide table with intensity, `log2_R*`,
+  `N_*`, and `Z_*` columns.
+- `Peptide/prot_n_pep.txt`: Peptide count summary grouped by `group_pep_by`.
 }

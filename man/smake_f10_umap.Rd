@@ -18,26 +18,34 @@ smake_f10_umap(
 )
 }
 \arguments{
-\item{df_expr}{Expression data.}
+\item{df_expr}{Numeric matrix or data frame of expression data with rows as
+features and columns as fractions or samples.}
 
-\item{sub_type}{The subtype of samples.}
+\item{sub_type}{Sample subtype label added to the output table.}
 
-\item{file_umap}{The file name for saving UMAP results.}
+\item{file_umap}{Optional output file path for saving UMAP results. Defaults
+to \code{file.path(filepath, paste0("umap_", sub_type, ".tsv"))}.}
 
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}
+when \code{filepath} is \code{NULL}.}
 
-\item{filepath}{The file path to \code{file}.}
+\item{filepath}{Output directory path. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 
-\item{id}{An identifier.}
+\item{id}{Identifier column name in the returned table (e.g.,
+\code{"gene"}).}
 
-\item{col_subtype}{The column key to \code{sub_type}.}
+\item{col_subtype}{Column name in the returned table for \code{sub_type}.}
 
-\item{scale}{Logical; scale data or not.}
+\item{scale}{Logical; if \code{TRUE}, normalize each row by its sum across
+columns prior to UMAP.}
 
-\item{d}{Integer; the number of dimensions.}
+\item{d}{Integer; number of UMAP dimensions (must be at least \code{2}).}
 
-\item{seed}{A seed.}
+\item{seed}{Random seed for reproducible UMAP embedding.}
 }
 \description{
-More generally where sample fractions do not match biological compartments.
+Computes 2D or 3D UMAP coordinates for fractionated expression data,
+especially when sample fractions do not correspond directly to biological
+compartments, writes the result table to disk, and returns it.
 }

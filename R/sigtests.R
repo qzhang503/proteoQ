@@ -1,138 +1,215 @@
-#' Row Variance
-#' 
-#' @param x A data frame.
-#' @param na.rm The same as in \code{mean}.
-rowVars <- function (x, na.rm = TRUE) 
-{
-  n <- rowSums(!is.na(x))
-  n[n <= 1] <- NA_real_
+#' Computes Sample Row Variances Across Columns
+#'
+#' Calculates the sample variance across columns for each row of a numeric
+#' matrix or data frame. Rows with fewer than two non-missing values return
+#' `NA_real_`.
+#'
+#' @param x Numeric matrix or data frame with numeric columns.
+#' @param na.rm Logical scalar indicating whether missing values (`NA`) are
+#'   removed prior to calculation. Default is `TRUE`.
+#'
+#' @return A numeric vector of length `nrow(x)` containing row variances.
+#' @noRd
+rowVars <- function(x, na.rm = TRUE) {
+  mat <- as.matrix(x)
+  n_obs <- rowSums(!is.na(mat))
+  n_obs[n_obs < 2L] <- NA_real_
   
-  rowSums((x - rowMeans(x, na.rm = na.rm))^2, na.rm = na.rm)/(n - 1)
+  row_means <- rowMeans(mat, na.rm = na.rm)
+  centered <- sweep(mat, 1L, row_means, "-")
+  sq_diff <- centered^2
+  
+  rowSums(sq_diff, na.rm = na.rm) / (n_obs - 1)
 }
 
 
-#' Filters rows by variance quantiles
-#' 
+#' Filters Rows by Row Variance Threshold
+#'
+#' Filters rows of a numeric matrix or data frame using row variances computed
+#' across selected columns. Keeps rows whose row variance meets or exceeds both
+#' the `var_cutoff` quantile and a minimum variance floor (`1e-3`).
+#'
+#' @param df Numeric matrix or data frame of values to filter.
+#' @param cols Optional integer or character vector of column indices or names
+#'   used to compute row variances. Defaults to all columns of `df`.
+#' @param var_cutoff Numeric scalar probability in `[0, 1]` passed as `probs` to
+#'   [stats::quantile()] on row variances. Default is `1e-3`.
 #' @inheritParams info_anal
 #' @inheritParams gn_rollup
 #' @inheritParams prnSig
-#' @import dplyr 
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-filterData <- function (df, cols = NULL, var_cutoff = 1E-3) 
-{
+#'
+#' @return Filtered data frame or matrix retaining rows meeting the variance
+#'   criterion.
+#' @noRd
+filterData <- function(df, cols = NULL, var_cutoff = 1e-3) {
+  if (!is.numeric(var_cutoff) || length(var_cutoff) != 1L ||
+      is.na(var_cutoff) || var_cutoff < 0 || var_cutoff > 1) {
+    stop("'var_cutoff' must be a single numeric value between 0 and 1.", call. = FALSE)
+  }
+  
   if (is.null(cols)) {
     cols <- seq_len(ncol(df))
   }
-
+  
   if (length(cols) > 1L) {
-    df  <- df[, cols]
-    rvs <- rowVars(df)
-
-    qt <- quantile(rvs, probs = var_cutoff, na.rm = TRUE)
-    rows <- rvs >= pmax(qt, 1E-3)
-    df <- df[rows & !is.na(rows), ]
+    sub_df <- df[, cols, drop = FALSE]
+    rvs <- rowVars(sub_df, na.rm = TRUE)
+    
+    qt <- stats::quantile(rvs, probs = var_cutoff, na.rm = TRUE, names = FALSE)
+    threshold <- max(qt, 1e-3, na.rm = TRUE)
+    keep_rows <- !is.na(rvs) & (rvs >= threshold)
+    df <- df[keep_rows, , drop = FALSE]
   }
   
   df
 }
 
 
-#' Helper to find contrast elements
-#' 
-#' @param contrs A vectors of contrast groups.
-#' @param flatten Logical; flatten lists or not.
-find_contrast_elements <- function (contrs, flatten = TRUE) 
-{
-  vecs <- contrs %>%
-    gsub("/[0-9]", "", .) %>% # (A+B+C)/3-D
-    gsub("[\\(\\)]", "", .) %>%
-    str_split("[\\+\\-]\\s*", simplify = FALSE)
-
-  vecs <- lapply(vecs, function (x) {
-    x <- unique(x)
-    x <- x[x != ""]
+#' Extracts Group Names from Contrast Expressions
+#'
+#' Parses contrast strings (such as `(A+B+C)/3-D`) by removing denominators and
+#' parentheses, splitting on `+` and `-` operators, and returning unique group
+#' identifiers either as a list per contrast or a flattened vector.
+#'
+#' @param contrs Character vector of contrast expressions.
+#' @param flatten Logical scalar. If `TRUE`, flattens extracted group names into
+#'   a single unique character vector; otherwise returns a list of character
+#'   vectors matching `contrs`. Default is `TRUE`.
+#'
+#' @return A character vector when `flatten = TRUE`, or a list of character
+#'   vectors when `flatten = FALSE`.
+#' @noRd
+find_contrast_elements <- function(contrs, flatten = TRUE) {
+  if (!length(contrs)) {
+    return(if (isTRUE(flatten)) character(0L) else list())
+  }
+  
+  cleaned <- contrs |>
+    gsub("/[0-9]+", "", x = _) |>
+    gsub("[()]", "", x = _)
+  
+  split_terms <- stringr::str_split(cleaned, "[+-]\\s*", simplify = FALSE)
+  
+  vecs <- lapply(split_terms, function(terms) {
+    trimmed <- trimws(terms)
+    non_empty <- trimmed[nzchar(trimmed)]
+    unique(non_empty)
   })
   
-  if (flatten) {
-    vecs <- unique(unlist(vecs))
+  if (isTRUE(flatten)) {
+    return(unique(unlist(vecs, use.names = FALSE)))
   }
   
   vecs
 }
 
 
-#' Prepare formulas
-#' 
+#' Extracts flat, unique Group Names from Contrast Expressions
+#'
+#' Parses contrast strings (such as `(A+B+C)/3-D`) by removing denominators and
+#' parentheses, splitting on `+` and `-` operators, and returning unique group
+#' identifiers either as a list per contrast or a flattened vector.
+#'
+#' @param contrs Character vector of contrast expressions.
+#' @return A character vector when `flatten = TRUE`.
+#' @noRd
+find_flat_contrast_elements <- function (contrs) {
+  find_contrast_elements(contrs = contrs, flatten = TRUE)
+}
+
+
+' Extracts nested Group Names from Contrast Expressions
+#'
+#' Parses contrast strings (such as `(A+B+C)/3-D`) by removing denominators and
+#' parentheses, splitting on `+` and `-` operators, and returning unique group
+#' identifiers either as a list per contrast or a flattened vector.
+#'
+#' @param contrs Character vector of contrast expressions.
+#' @return AA list of character vectors when `flatten = FALSE`.
+#' @noRd
+find_nested_contrast_elements <- function (contrs) {
+  find_contrast_elements(contrs = contrs, flatten = FALSE)
+}
+
+
+#' Prepares Model Formulas and Contrast Design Specifications
+#'
+#' Parses model formulas (including contrast specifications and optional random
+#' effects terms) against sample metadata in `label_scheme_sub` and builds
+#' design specifications for downstream modeling.
+#'
+#' @param formula Formula or contrast expression specifying model terms,
+#'   contrasts, and optional random effects.
+#' @param label_scheme_sub Data frame containing sample metadata and group
+#'   columns.
+#' @param flatten Logical scalar. If `TRUE`, extracts and compiles contrast
+#'   elements across all contrasts together; if `FALSE`, prepares design
+#'   specifications per individual contrast. Default is `TRUE`.
+#' @param ... Additional arguments captured for downstream use.
 #' @inheritParams gspaTest
 #' @inheritParams model_onechannel
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-prepFml <- function(formula, label_scheme_sub, flatten = TRUE, ...) 
-{
-  # formula = log2Ratio ~ Term["(Ner+Ner_PLUS_PD)/2-V", "Ner_PLUS_PD-V", "Ner-V"]  + (1|TMT_Set) + (1|Duplicate)
-  # formula = ~ Term["Ner-V", "Ner_PLUS_PD-PD", "(Ner_PLUS_PD-PD)-(Ner-V)"]
-  # formula = ~ Term["(Ner+Ner_PLUS_PD)/2-V", "Ner_PLUS_PD-V", "PD-V"]  + (1|TMT_Set)
-  # formula = ~ Term["(Ner+Ner_PLUS_PD)/2-V", "Ner_PLUS_PD-V", "PD-V"]  + (1|Duplicate)
-  # formula = log2Ratio ~ Term["(Ner+Ner_PLUS_PD)/2-V", "Ner_PLUS_PD-V", "PD-V"]
-  # formula = ~ Term["Ner-V", "PD-V", "(Ner_PLUS_PD-V)"] + (1|TMT_Set)
-  # formula = ~ Term["Ner-V", "PD-V", "(Ner_PLUS_PD-V)"] + (1|Duplicate)
-  # formula = ~ Term["Ner-PD", "V-PD", "(Ner_PLUS_PD-PD)"] + (1|Duplicate)
-  # formula = log2Ratio ~ Term
-  # formula = ~ Term[~V] # no interaction terms
-  # formula = ~ Term
-  
+#'
+#' @return A design specification object or list of design specifications
+#'   returned by [prep_formula_design()].
+#' @noRd
+prepFml <- function(formula, label_scheme_sub, flatten = TRUE, ...) {
   dots <- rlang::enexprs(...)
   
   fml_last <- find_formula_last(formula)
-  key_col  <- find_formula_key(fml_last)
-  base <- find_formula_base(fml_last) # formula = ~ Term[ ~ V]
-
+  key_col <- find_formula_key(fml_last)
+  base <- find_formula_base(fml_last)
+  
   label_scheme_sub <- label_scheme_sub |>
     dplyr::filter(!is.na(.data[[key_col]]))
   
-  # is.null with a canonical formula format
-  # may have random terms at the end
   new_levels <- find_formula_new_levels(
-    formula = fml_last, base = base, key_col = key_col, 
-    label_scheme_sub = label_scheme_sub)
-
+    formula = fml_last,
+    base = base,
+    key_col = key_col,
+    label_scheme_sub = label_scheme_sub
+  )
+  
   if (is.null(new_levels)) {
-    # [1,] "(C_NP-A_NP)-(C_CP-A_CP)" "(C_ChA-A_ChA)-(C_NP-A_NP)"
-    new_contrs <- split_formula_contrasts(fml_last)
-    
-    # For name displaying
+    new_contrs <- split_formula_contrasts(fml_last) # Split by the parenthesis
     contrs <- as.character(new_contrs)
-    
     new_contrs <- compile_formula_new_contrasts(new_contrs)
+    sub_contrs <- find_sub_contrs(new_contrs) # Split by the first '-' within each pair of parentheses
+    random_vars <- find_random_vars(fml_last)
     
-    # [[1]] "C_NP-A_NP" "C_CP-A_CP"
-    # [[2]] "C_ChA-A_ChA" "C_NP-A_NP"
-    # or NULL if no nested structure
-    sub_contrs <- find_sub_contrs(new_contrs)
-    
-    # [1] "C_NP"  "C_ChA" "A_NP"  "A_ChA" "C_CP"  "A_CP"
-    if (flatten) {
-      new_elements <- find_contrast_elements(new_contrs)
+    if (isTRUE(flatten)) {
+      new_elements <- find_flat_contrast_elements(new_contrs)
       elements <- compile_formula_elements(new_elements)
-      random_vars <- find_random_vars(fml_last)
-      
+
       fml_ops <- prep_formula_design(
-        key_col = key_col, elements = elements, sub_contrs = sub_contrs, 
-        contrs = contrs, new_contrs = new_contrs, random_vars = random_vars, 
-        label_scheme_sub = label_scheme_sub)
+        key_col = key_col,
+        elements = elements,
+        sub_contrs = sub_contrs,
+        contrs = contrs,
+        new_contrs = new_contrs,
+        random_vars = random_vars,
+        label_scheme_sub = label_scheme_sub
+      )
     } else {
-      new_elements <- find_contrast_elements(new_contrs, flatten = FALSE)
+      new_elements <- find_nested_contrast_elements(new_contrs)
       elements <- lapply(new_elements, compile_formula_elements)
-      random_vars <- find_random_vars(fml_last)
-      
-      fml_ops <- vector("list", n_contrs <- length(new_contrs))
+
+      n_contrs <- length(new_contrs)
+      fml_ops <- vector("list", n_contrs)
       for (i in seq_len(n_contrs)) {
+        sub_meta <- dplyr::filter(
+          label_scheme_sub,
+          .data[[key_col]] %in% elements[[i]]
+        )
+        
         fml_ops[[i]] <- prep_formula_design(
-          key_col = key_col, 
-          elements = elements[[i]], sub_contrs = sub_contrs[[i]], 
-          contrs = contrs[[i]], new_contrs = new_contrs[[i]], 
-          random_vars = random_vars, 
-          label_scheme_sub = 
-            dplyr::filter(label_scheme_sub, .data[[key_col]] %in% elements[[i]]))
+          key_col = key_col,
+          elements = elements[[i]],
+          sub_contrs = sub_contrs[[i]],
+          contrs = contrs[[i]],
+          new_contrs = new_contrs[[i]],
+          random_vars = random_vars,
+          label_scheme_sub = sub_meta
+        )
       }
       
       message("\ncontrs: ", paste(contrs, collapse = ", "), "\n")
@@ -141,63 +218,88 @@ prepFml <- function(formula, label_scheme_sub, flatten = TRUE, ...)
       message("new_elements: ", paste(new_elements, collapse = ", "), "\n\n")
     }
   } else {
-    # Less critical at non-canonical formats
-    contrs <- paste(new_levels[-1], new_levels[1], sep = "-")
+    contrs <- paste(new_levels[-1L], new_levels[1L], sep = "-")
+    new_contrs <- contrs
     elements <- new_levels
     sub_contrs <- NULL
     random_vars <- find_random_vars(fml_last)
     
     fml_ops <- prep_formula_design(
-      key_col = key_col, elements = elements, sub_contrs = sub_contrs, 
-      contrs = contrs, new_contrs = new_contrs, random_vars = random_vars, 
-      label_scheme_sub = label_scheme_sub)
+      key_col = key_col,
+      elements = elements,
+      sub_contrs = sub_contrs,
+      contrs = contrs,
+      new_contrs = new_contrs,
+      random_vars = random_vars,
+      label_scheme_sub = label_scheme_sub
+    )
   }
-
+  
   fml_ops
 }
 
 
-#' Helper preparing the design of contrast fits.
-#' 
-#' @param key_col A key column.
-#' @param elements Contrast elements.
-#' @param sub_contrs Sub contrasts for nested stuctures.
-#' @param contrs Contrasts.
-#' @param new_contrs New contrasts with handling of \code{+} and \code{-}.
-#' @param random_vars Random variables.
-#' @param label_scheme_sub Metadata.
-prep_formula_design <- function (
-    elements, sub_contrs = NULL, contrs, new_contrs, random_vars, 
-    key_col, label_scheme_sub)
-{
+#' Prepares Contrast Design Matrix and Contrast Matrix
+#'
+#' Builds a group indicator design matrix and contrast matrix from filtered
+#' sample metadata, contrast expressions, and contrast elements for linear
+#' modeling.
+#'
+#' @param elements Character vector of contrast group elements to retain.
+#' @param sub_contrs Optional list of sub-contrasts for nested contrast
+#'   structures. Default is `NULL`.
+#' @param contrs Character vector of contrast display names.
+#' @param new_contrs Character vector of contrast expressions formatted with
+#'   sanitized group names for contrast matrix construction.
+#' @param random_vars Random-effect variable specifications extracted from the
+#'   model formula.
+#' @param key_col Character scalar naming the grouping column in
+#'   `label_scheme_sub`.
+#' @param label_scheme_sub Data frame containing sample metadata and group
+#'   identifiers.
+#'
+#' @return A named list containing `key_col`, `elements`, `contrs`,
+#'   `new_contrs`, `random_vars`, `design`, `contr_mat`, `sub_contrs`, and
+#'   `label_scheme_sub_sub`.
+#' @noRd
+prep_formula_design <- function(
+    elements,
+    sub_contrs = NULL,
+    contrs,
+    new_contrs,
+    random_vars,
+    key_col,
+    label_scheme_sub) {
   label_scheme_sub_sub <- label_scheme_sub |>
     dplyr::filter(.data[[key_col]] %in% elements) |>
-    dplyr::mutate(!!sym(key_col) := factor(!!sym(key_col)))
+    dplyr::mutate(!!rlang::sym(key_col) := factor(.data[[key_col]]))
   
   if (!nrow(label_scheme_sub_sub)) {
-    stop("No samples were found for formula ", formula, 
-         "\nCheck the terms under column ", key_col)
+    stop(
+      "No samples were found for contrasts: ", paste(contrs, collapse = ", "),
+      "\nCheck the terms under column '", key_col, "'.",
+      call. = FALSE
+    )
   }
   
   grp_labels <- label_scheme_sub_sub[[key_col]]
-  design <- model.matrix(~0+grp_labels)
-  # colnames(design) <- gsub("^grp_labels", "", colnames(design))
+  design <- stats::model.matrix(~ 0 + grp_labels)
   colnames(design) <- levels(grp_labels)
   rownames(design) <- label_scheme_sub_sub[["Sample_ID"]]
   
-  new_design_nms <- colnames(design) %>% 
-    gsub("+", ".plus.", ., fixed = TRUE) %>% 
-    gsub("-", ".minus.", ., fixed = TRUE)
+  new_design_nms <- colnames(design) |>
+    gsub("+", ".plus.", x = _, fixed = TRUE) |>
+    gsub("-", ".minus.", x = _, fixed = TRUE)
   
-  new_design <- design %>% 
-    `colnames<-`(new_design_nms)
+  new_design <- design
+  colnames(new_design) <- new_design_nms
   
-  contr_mat <- makeContrasts(
-    contrasts = new_contrs, levels = data.frame(new_design)) %>% 
-    `colnames<-`(contrs) %>% 
-    `rownames<-`(colnames(design))
-  
-  rm(list = c("new_design_nms", "new_design"))
+  contr_mat <- limma::makeContrasts(
+    contrasts = new_contrs,
+    levels = data.frame(new_design, check.names = FALSE)
+  )
+  colnames(contr_mat) <- contrs
+  rownames(contr_mat) <- colnames(design)
   
   message("random_vars: ", as.character(random_vars), "\n\n")
   
@@ -205,134 +307,280 @@ prep_formula_design <- function (
     sub_contrs <- NULL
   }
   
-  list(key_col = key_col, 
-       elements = elements, 
-       contrs = contrs, 
-       new_contrs = new_contrs, 
-       random_vars = random_vars,
-       
-       design = design, 
-       contr_mat = contr_mat, 
-       sub_contrs = sub_contrs, 
-       label_scheme_sub_sub = label_scheme_sub_sub)
+  list(
+    key_col = key_col,
+    elements = elements,
+    contrs = contrs,
+    new_contrs = new_contrs,
+    random_vars = random_vars,
+    design = design,
+    contr_mat = contr_mat,
+    sub_contrs = sub_contrs,
+    label_scheme_sub_sub = label_scheme_sub_sub
+  )
 }
 
 
-find_formula_last <- function (formula)
-{
-  fml <- gsub("\\s+", "", as.character(formula))
+#' Extracts the Final Term String from a Formula Specification
+#'
+#' Converts a formula or formula-like object to character strings, removes
+#' whitespace and standalone `~` tokens, and returns the last remaining element.
+#'
+#' @param formula Formula object, call, or character vector representing a model
+#'   or contrast specification.
+#'
+#' @return Character scalar containing the final non-tilde element of
+#'   `formula`, or `NULL` if no elements remain.
+#' @noRd
+find_formula_last <- function(formula) {
+  fml <- as.character(formula) |>
+    gsub("\\s+", "", x = _)
+  
   fml <- fml[fml != "~"]
-  len <- length(fml)
-  fml_last <- fml[[length(fml)]]
-}
-
-#' Finds random variables.
-#' 
-#' @param fml_last A formula
-find_random_vars <- function (fml_last)
-{
-  random_vars <- fml_last %>%
-    gsub("\\[.*\\]+?", "", .) %>%
-    paste("~", .) %>%
-    as.formula() %>%
-    terms.formula(.) %>%
-    attr(., "term.labels") %>%
-    .[grepl("\\|", .)] %>%
-    gsub("1\\s*\\|\\s*(.*)", "\\1", .)
-}
-
-
-#' Find the key column from a formula
-#' 
-#' @param formula A formula
-find_formula_key <- function (formula)
-{
-  gsub("(.*)\\[\\s*\\~*.*\\].*", "\\1", formula)
-}
-
-
-#' Find the base from a formula
-#' 
-#' @param formula A formula
-find_formula_base <- function (formula)
-{
-  base <- if (grepl("\\[\\s*\\~\\s*", formula)) {
-    gsub(".*\\[\\s*\\~\\s*(.*)\\]", "\\1", formula)
-  } else {
-    NULL
+  if (!length(fml)) {
+    return(NULL)
   }
   
-  base
+  fml[[length(fml)]]
 }
 
 
-#' Find formula contrasts
-#' 
-#' @param formula A formula
-split_formula_contrasts <- function (formula)
-{
-  new_contrs <- gsub("\\\"", "", gsub("^.*\\[(.*)\\].*", "\\1", formula)) |>
-    stringr::str_split(",\\s*", simplify = TRUE)
-}
-
-
-#' Compile formula new constrasts.
-#' 
-#' By substituting \code{+} and \code{-}.
-#' 
-#' @param new_contrs New contrast names.
-compile_formula_new_contrasts <- function (new_contrs)
-{
-  new_contrs %>% 
-    gsub("\\s+", "", .) %>% 
-    gsub("<([^>]*?)\\+([^>]*?)>", "<\\1.plus.\\2>", .) %>% 
-    gsub("<([^>]*?)\\-([^>]*?)>", "<\\1.minus.\\2>", .) %>% 
-    gsub("[ <>]+", "", .)
-}
-
-
-#' Compile formula elements.
-#' 
-#' By substituting back to \code{+} and \code{-}.
-#' 
-#' @param new_contrs New contrast names.
-compile_formula_elements <- function (elements)
-{
-  elements %>% 
-    gsub(".plus.", "+", ., fixed = TRUE) %>% 
-    gsub(".minus.", "-", ., fixed = TRUE)
-}
-
-
-#' Finds sub contrasts from nested structures.
+#' Extracts Random-Effect Variables from a Formula String
 #'
-#' @param new_contrs Comma-split contrasts.
-#' @return Lists of character(0) if no nested structure in \code{new_contrs}.
-#' With nested structure, returns lists of "(C_NP-A_NP)-(C_CP-A_CP)",
-#' "(C_NP-AZC_NP)-(C_CP-AZC_CP)" etc.
-find_sub_contrs <- function (new_contrs)
-{
-  regmatches(new_contrs, gregexpr("(?<=\\().*?(?=\\))", new_contrs, perl = TRUE))
+#' Strips contrast bracket expressions from a formula string, parses the
+#' formula terms, identifies random-effect terms containing `|`, and returns
+#' the grouping variable names.
+#'
+#' @param fml_last Character scalar or formula-like string representing the
+#'   formula specification.
+#'
+#' @return Character vector of random-effect variable names, or `character(0)`
+#'   if none are present.
+#' @noRd
+find_random_vars <- function(fml_last) {
+  if (!length(fml_last) || is.null(fml_last)) {
+    return(character(0L))
+  }
+  
+  fml_str <- as.character(fml_last)[1L]
+  if (!nzchar(trimws(fml_str))) {
+    return(character(0L))
+  }
+  
+  cleaned_str <- gsub("\\[[^\\]]*\\]", "", fml_str)
+  fml_obj <- stats::as.formula(paste("~", cleaned_str))
+  term_labels <- attr(stats::terms.formula(fml_obj), "term.labels")
+  
+  rand_terms <- term_labels[grepl("\\|", term_labels)]
+  if (!length(rand_terms)) {
+    return(character(0L))
+  }
+  
+  rand_terms |>
+    sub("^[^|]+\\|\\s*", "", x = _) |>
+    trimws()
 }
 
 
-#' Find \code{new_lvels} from a formula.
-#' 
-#' @param formula A formula.
-#' @param base The base of a formula.
-#' @param key_col The key column of a formula.
-#' @param label_scheme_sub Metadata.
-find_formula_new_levels <- function (formula, key_col, base, label_scheme_sub)
-{
-  if (!is.null(base)) { # formula = ~ Term[~V]
-    new_levels <- levels(label_scheme_sub[[key_col]])
-    new_levels <- c(new_levels[new_levels == base], 
-                    new_levels[new_levels != base])
-    # label_scheme_sub <- label_scheme_sub %>%
-    #   dplyr::mutate(!!sym(key_col) := factor(!!sym(key_col), levels = new_levels))
-  } else if (!grepl("\\[", formula)) { # formula = log2Ratio ~ Term
-    new_levels <- levels(label_scheme_sub[[key_col]])
-  } else { # formula = ~ Term["(Ner+Ner_PLUS_PD)/2-V", "Ner_PLUS_PD-V", "Ner-V"]
+#' Extracts the Key Column Name from a Formula Specification
+#'
+#' Extracts the grouping or term column name preceding bracketed contrast or
+#' term expressions in a formula string.
+#'
+#' @param formula Formula object, call, or character string containing a key
+#'   column and bracketed expression.
+#'
+#' @return Character scalar naming the key column, or `NULL` if `formula` is
+#'   empty.
+#' @noRd
+find_formula_key <- function(formula) {
+  if (!length(formula) || is.null(formula)) {
+    return(NULL)
+  }
+  
+  fml_str <- as.character(formula)[1L]
+  key_col <- gsub("^(.*?)\\[\\s*~?.*\\].*$", "\\1", x = fml_str)
+  trimws(key_col)
+}
+
+
+#' Extracts the Base Term from a Tilde-Bracket Formula Specification
+#'
+#' Extracts the baseline expression inside `[~ ...]` when a formula string
+#' specifies a tilde-prefixed reference or baseline group, returning `NULL`
+#' otherwise.
+#'
+#' @param formula Formula object, call, or character string to inspect for a
+#'   `[~ ...]` baseline specification.
+#'
+#' @return Character scalar containing the trimmed base expression, or `NULL`
+#'   when no `[~ ...]` specification is present.
+#' @noRd
+find_formula_base <- function(formula) {
+  if (!length(formula) || is.null(formula)) {
+    return(NULL)
+  }
+  
+  fml_str <- as.character(formula)[1L]
+  if (!grepl("\\[\\s*~\\s*", fml_str)) {
+    return(NULL)
+  }
+  
+  base_str <- gsub("^.*\\[\\s*~\\s*([^\\]]*)\\].*$", "\\1", x = fml_str)
+  trimws(base_str)
+}
+
+
+#' Splits Bracketed Contrast Expressions into Individual Contrasts
+#'
+#' Extracts the comma-separated contrast specifications inside `[...]` in a
+#' formula string, strips surrounding quotes, splits on commas, and trims
+#' whitespace around each contrast.
+#'
+#' @param formula Formula object, call, or character string containing a
+#'   bracketed contrast list.
+#'
+#' @return Character vector of individual contrast expressions, or
+#'   `character(0)` if `formula` is empty or lacks brackets.
+#' @noRd
+split_formula_contrasts <- function(formula) {
+  if (!length(formula) || is.null(formula)) {
+    return(character(0L))
+  }
+  
+  fml_str <- as.character(formula)[1L]
+  if (!grepl("\\[.*\\]", fml_str)) {
+    return(character(0L))
+  }
+  
+  inside_brackets <- gsub("^.*\\[(.*)\\].*$", "\\1", x = fml_str)
+  unquoted <- gsub("\"", "", x = inside_brackets, fixed = TRUE)
+  
+  parts <- stringr::str_split(unquoted, ",\\s*", simplify = TRUE)
+  trimws(as.character(parts))
+}
+
+
+#' Compiles Contrast Expressions with Sanitized Operators
+#'
+#' Normalizes contrast strings by removing whitespace, replacing `+` and `-`
+#' inside angle-bracketed tokens with `.plus.` and `.minus.`, and stripping
+#' remaining spaces and angle brackets.
+#'
+#' @param new_contrs Character vector of contrast expressions to compile.
+#'
+#' @return Character vector of compiled contrast strings, or `character(0)`
+#'   when `new_contrs` is empty or `NULL`.
+#' @noRd
+compile_formula_new_contrasts <- function(new_contrs) {
+  if (!length(new_contrs) || is.null(new_contrs)) {
+    return(character(0L))
+  }
+  
+  out <- as.character(new_contrs) |>
+    gsub("\\s+", "", x = _)
+  
+  while (any(grepl("<[^>]*[+-][^>]*>", out))) {
+    out <- out |>
+      sub("<([^>]*?)\\+([^>]*?)>", "<\\1.plus.\\2>", x = _) |>
+      sub("<([^>]*?)\\-([^>]*?)>", "<\\1.minus.\\2>", x = _)
+  }
+  
+  gsub("[ <>]+", "", x = out)
+}
+
+
+#' Restores Operators in Compiled Formula Elements
+#'
+#' Converts `.plus.` and `.minus.` tokens back into `+` and `-` operators
+#' across contrast element names.
+#'
+#' @param elements Character vector of compiled contrast element names.
+#'
+#' @return Character vector with `.plus.` and `.minus.` replaced by `+` and
+#'   `-`, or `character(0)` if `elements` is empty or `NULL`.
+#' @noRd
+compile_formula_elements <- function(elements) {
+  if (!length(elements) || is.null(elements)) {
+    return(character(0L))
+  }
+  
+  as.character(elements) |>
+    gsub(".plus.", "+", x = _, fixed = TRUE) |>
+    gsub(".minus.", "-", x = _, fixed = TRUE)
+}
+
+
+#' Extracts Parenthesized Sub-Contrasts from Contrast Expressions
+#'
+#' Searches contrast strings for parenthesized expressions (such as
+#' `(C_NP-A_NP)-(C_CP-A_CP)`) and returns the inner contrast substrings per
+#' input element.
+#'
+#' @param new_contrs Character vector of contrast expressions to inspect for
+#'   nested parenthesized sub-contrasts.
+#'
+#' @return A list of character vectors, one per element of `new_contrs`,
+#'   containing extracted sub-contrast strings or `character(0)` when no
+#'   parenthesized sub-contrast is present.
+#' @noRd
+find_sub_contrs <- function(new_contrs) {
+  if (!length(new_contrs) || is.null(new_contrs)) {
+    return(list())
+  }
+  
+  contr_vec <- as.character(new_contrs)
+  matches <- regmatches(
+    contr_vec,
+    gregexpr("(?<=\\().*?(?=\\))", contr_vec, perl = TRUE)
+  )
+  
+  lapply(matches, function(sub_vec) {
+    if (!length(sub_vec)) {
+      return(character(0L))
+    }
+    trimws(sub_vec)
+  })
+}
+
+
+#' Resolves Reference Level Ordering from a Formula Specification
+#'
+#' Determines group level ordering for a formula specification by placing a
+#' baseline reference level first when present, returning existing levels for
+#' formulas without bracketed contrasts, or returning `NULL` when explicit
+#' contrasts are provided in brackets.
+#'
+#' @param formula Formula object, call, or character string specifying model
+#'   terms or contrasts.
+#' @param key_col Character scalar naming the grouping column in
+#'   `label_scheme_sub`.
+#' @param base Optional character scalar naming the reference baseline group, or
+#'   `NULL` when no `[~ ...]` base is specified.
+#' @param label_scheme_sub Data frame containing sample metadata and group
+#'   labels.
+#'
+#' @return Character vector of ordered group levels, or `NULL` when bracketed
+#'   contrasts govern model construction.
+#' @noRd
+find_formula_new_levels <- function(formula, key_col, base, label_scheme_sub) {
+  fml_str <- paste(as.character(formula), collapse = " ")
+  col_vals <- label_scheme_sub[[key_col]]
+  
+  raw_levels <- if (is.factor(col_vals)) {
+    levels(col_vals)
+  } else {
+    as.character(unique(col_vals[!is.na(col_vals)]))
+  }
+  
+  if (!is.null(base)) {
+    new_levels <- c(
+      raw_levels[raw_levels == base],
+      raw_levels[raw_levels != base]
+    )
+  } else if (!grepl("\\[", fml_str)) {
+    new_levels <- raw_levels
+  } else {
     new_levels <- NULL
   }
   
@@ -340,520 +588,941 @@ find_formula_new_levels <- function (formula, key_col, base, label_scheme_sub)
 }
 
 
-#' Adjusted pVal
-#' 
-#' @param df_pval A data frame containing pVals
-#' @inheritParams prnSig 
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-my_padj <- function(df_pval, pval_cutoff) 
-{
-  df_pval %>%
-    purrr::map(~ .x <= pval_cutoff)	%>%
-    purrr::map(~ ifelse(!.x, NA, .x)) %>%
-    purrr::map2(as.list(df_pval), `*`) %>%
-    purrr::map(~ p.adjust(.x, "BH")) %>%
-    dplyr::bind_cols() %>%
-    `names<-`(gsub("pVal", "adjP", colnames(.))) %>%
-    dplyr::mutate(rowname = rownames(df_pval)) %>%
-    dplyr::bind_cols(df_pval, .) %>%
-    dplyr::mutate_at(.vars = grep("pVal\\s+", names(.)), format, 
-                     scientific = TRUE, digits = 2) %>%
-    dplyr::mutate_at(.vars = grep("adjP\\s+", names(.)), format, 
-                     scientific = TRUE, digits = 2) %>% 
-    tibble::remove_rownames() %>% 
-    tibble::column_to_rownames()
-}
-
-
-#' Model summary
+#' Computes Benjamini-Hochberg Adjusted P-Values for Thresholded P-Values
 #'
-#' @param contr_nms Lists of contrast names, e.g., \code{c("B-A", "C-A")} or
-#'   \code{c("(A_X-B_X)-(A_Y-B_Y)", "(C_X-B_X)-(C_Y-B_Y)")}.
-#' @param groups_sub A subset of group names within a contrast name, e.g.,
-#'   \code{c("A", "B")} or \code{c("A_X", "B_X", "A_Y", "B_Y")}.
-#' @param dfN A count matrix of numbers of measured values under each group of
-#'   samples.
-#' @param pvals A data frame of pVal
-#' @param log2rs A data frame of log2FC
+#' Filters column-wise p-values against `pval_cutoff` (setting values above the
+#' cutoff to `NA_real_`), applies Benjamini-Hochberg false discovery rate
+#' adjustment per column, appends adjusted p-value columns renamed from `pVal`
+#' to `adjP`, and formats matching `pVal` and `adjP` columns in scientific
+#' notation.
+#'
+#' @param df_pval Data frame or matrix containing p-value columns.
+#' @param pval_cutoff Numeric scalar threshold; p-values greater than
+#'   `pval_cutoff` are masked with `NA_real_` prior to adjustment.
 #' @inheritParams prnSig
-#' @importFrom magrittr %>% %T>% %$% %<>%
-lm_summary <- function(
-    pvals, log2rs, dfN = NULL, contr_nms = NULL, groups_sub = NULL, 
-    pval_cutoff = 1, logFC_cutoff = 0, padj_method = "BH") 
-{
-  # ugrps <- colnames(dfN)
-  nms <- rownames(pvals)
+#'
+#' @return A data frame containing the original columns and corresponding
+#'   Benjamini-Hochberg adjusted columns with row names preserved.
+#' @noRd
+my_padj <- function(df_pval, pval_cutoff) {
+  pval_list <- as.list(df_pval)
   
-  # At least one sample group contains >= 2 measured value
-  pass_counts <- lapply(groups_sub, function (group_sub) {
-    dfN_sub <- dfN[, group_sub, drop = FALSE]
-    rowSums(dfN_sub > 1, na.rm = TRUE) > 0
+  masked_list <- lapply(pval_list, function(col_vals) {
+    ifelse(!is.na(col_vals) & (col_vals <= pval_cutoff), 1, NA_real_)
   })
-
-  pass_pvals <- lapply(pvals, `<=`, pval_cutoff)
-  pass_fcs   <- lapply(log2rs, function (x) abs(x) >= log2(logFC_cutoff))
   
-  pass_all <- vector("list", length(pass_pvals))
-  for (i in seq_along(pass_pvals)) {
-    pass_all_i <- 
-      Reduce(`&`, list(pass_pvals[[i]], pass_fcs[[i]], pass_counts[[i]]))
-    pass_all_i <- ifelse(pass_all_i, pass_all_i, NA) # Convert FALSE -> NA
-    pass_all[[i]] <- pass_all_i
+  thresholded_list <- mapply(
+    function(mask_flag, raw_pval) {
+      mask_flag * raw_pval
+    },
+    masked_list,
+    pval_list,
+    SIMPLIFY = FALSE
+  )
+  
+  adj_list <- lapply(thresholded_list, function(thresh_pval) {
+    stats::p.adjust(thresh_pval, method = "BH")
+  })
+  
+  adj_df <- dplyr::bind_cols(adj_list)
+  names(adj_df) <- gsub("pVal", "adjP", names(adj_df), fixed = TRUE)
+  
+  rn <- rownames(df_pval)
+  combined_df <- dplyr::bind_cols(
+    tibble::as_tibble(df_pval, rownames = NULL),
+    adj_df
+  )
+  
+  combined_df <- combined_df |>
+    dplyr::mutate(
+      dplyr::across(
+        dplyr::matches("pVal\\s+"),
+        function(x) format(x, scientific = TRUE, digits = 2)
+      ),
+      dplyr::across(
+        dplyr::matches("adjP\\s+"),
+        function(x) format(x, scientific = TRUE, digits = 2)
+      )
+    )
+  
+  out_df <- as.data.frame(combined_df, stringsAsFactors = FALSE)
+  if (!is.null(rn)) {
+    rownames(out_df) <- rn
   }
-
-  pvals <- pvals %>%
-    purrr::map2(pass_all, `*`)
   
-  res_padj <- pvals %>%
-    purrr::map(~ p.adjust(.x, padj_method)) %>%
-    data.frame(check.names = FALSE) %>%
-    `names<-`(gsub("pVal", "adjP", colnames(.))) %>%
-    `rownames<-`(nms) %>%
-    tibble::rownames_to_column()
-  
-  res_padj <- dplyr::bind_cols(pvals, res_padj) %>%
-    tibble::remove_rownames() %>% 
-    tibble::column_to_rownames()
-
-  log2rs <- log2rs %>%
-    dplyr::mutate_at(.vars = grep("^log2Ratio|^FC\\s*\\(", names(.)), round, 2L) %>%
-    `rownames<-`(nms)
-  
-  cbind.data.frame(res_padj, log2rs)
+  out_df
 }
 
 
-#' Check the suitability of contrast names.
-#' 
-#' @param contr_nms Contrast names.
-#' @param design A contrast matrix of design.
-#' @param formula A formula.
-check_contrast_names <- function (contr_nms, design, formula)
-{
-  if (length(dups <- which(duplicated(contr_nms)))) {
-    stop("Duplicated contrasts found: ", paste(contr_nms[dups], collapse = ", "))
+#' Summarizes Linear Model P-Values, Adjusted P-Values, and Log2 Fold Changes
+#'
+#' Filters contrast p-values by p-value threshold, log2 fold-change threshold,
+#' and per-group measured count criteria; computes multiple-testing adjusted
+#' p-values; rounds log2 ratio and fold-change columns; and combines results
+#' into a summary data frame.
+#'
+#' @param pvals Data frame of raw p-values across contrasts.
+#' @param log2rs Data frame of log2 fold changes or ratio columns across
+#'   contrasts.
+#' @param dfN Optional data frame or matrix of counts of measured values per
+#'   sample group. Default is `NULL`.
+#' @param contr_nms Optional character vector or list of contrast names. Default
+#'   is `NULL`.
+#' @param flat_contr_elements List of elements within a pair of quotation marks
+#'   (contrast).
+#' @param pval_cutoff Numeric scalar p-value cutoff. Default is `1`.
+#' @param logFC_cutoff Numeric scalar fold-change cutoff converted via `log2()`.
+#'   Default is `0`.
+#' @param padj_method Character scalar passed as `method` to
+#'   [stats::p.adjust()]. Default is `"BH"`.
+#' @param is_nested Logical; are contrasts nested or not. Not yet consider a mix
+#'   of nested and flat contrasts.
+#' @param min_n_per_nested_group Minimum number of non-missing (`non-NA`)
+#'   observations required within a scope to qualify information borrowing.
+#' @inheritParams prnSig
+#'
+#' @return A data frame combining filtered p-values, adjusted p-values (`adjP`),
+#'   and rounded log2 ratio / fold-change columns with row names preserved.
+#' @noRd
+lm_summary <- function(
+    pvals,
+    log2rs,
+    dfN = NULL,
+    contr_nms = NULL,
+    element_pairs = NULL, 
+    flat_contr_elements = NULL,
+    nested_contr_elements = NULL, 
+    is_nested = FALSE, 
+    pval_cutoff = 1,
+    logFC_cutoff = 0,
+    min_n_per_nested_group = 3, 
+    padj_method = "BH") {
+  if (!is.numeric(pval_cutoff) || length(pval_cutoff) != 1L || is.na(pval_cutoff)) {
+    stop("'pval_cutoff' must be a single non-NA numeric value.", call. = FALSE)
+  }
+  if (!is.numeric(logFC_cutoff) || length(logFC_cutoff) != 1L ||
+      is.na(logFC_cutoff) || logFC_cutoff < 0) {
+    stop("'logFC_cutoff' must be a single non-NA numeric value greater than or equal to 0.", call. = FALSE)
   }
   
-  ss <- colSums(design) == 1
+  ids <- rownames(pvals)
+  n_contrs <- ncol(pvals)
+  fc_cutoff_log2 <- log2(logFC_cutoff)
   
-  if (length(bads <- ss[ss])) {
-    warning("Single sample condition: ", paste0(names(bads), collapse = ", "), 
-            " under `", formula, "`.")
+  if (TRUE) {
+    # NO mapply: 'nested_contr_elements' can be NULL
+    pass_counts <- vector("list", length(flat_contr_elements))
+    
+    # By each contrast
+    for (i in seq_along(pass_counts)) {
+      pass_counts[[i]] <- check_contr_counts(
+        nested_contr_elements = nested_contr_elements[[i]], 
+        flat_contr_elements = flat_contr_elements[[i]], 
+        min_n_per_nested_group = min_n_per_nested_group, 
+        dfN = dfN
+      )
+    }
+  } else {
+    pass_counts <- lapply(flat_contr_elements, function(x) {
+      valid_cols <- intersect(x, colnames(dfN))
+      if (!length(valid_cols)) {
+        return(rep(FALSE, nrow(dfN)))
+      }
+      dfN_sub <- dfN[, valid_cols, drop = FALSE]
+      # At least one group with >= 2 measures; 
+      # also consistent with impute all_NA groups
+      rowSums(dfN_sub > 1, na.rm = TRUE) > 0
+    })
   }
+
+  pass_pvals <- lapply(pvals, function(x) x <= pval_cutoff)
+  pass_fcs <- lapply(log2rs, function(x) abs(x) >= fc_cutoff_log2)
+  
+  pass_all <- vector("list", n_contrs)
+  for (i in seq_len(n_contrs)) {
+    criteria_list <- list(pass_pvals[[i]], pass_fcs[[i]], pass_counts[[i]])
+    combined_mask <- Reduce(`&`, criteria_list)
+    pass_all[[i]] <- ifelse(isTRUE_vec(combined_mask), combined_mask, NA)
+  }
+  
+  filtered_pvals <- purrr::map2(pvals, pass_all, function(pval_col, mask_col) {
+    pval_col * mask_col
+  })
+  
+  adj_cols <- lapply(filtered_pvals, function(p) {
+    stats::p.adjust(p, method = padj_method)
+  })
+  
+  adj_df <- as.data.frame(adj_cols, check.names = FALSE)
+  names(adj_df) <- gsub("pVal", "adjP", names(adj_df), fixed = TRUE)
+  if (!is.null(ids)) {
+    rownames(adj_df) <- ids
+  }
+  
+  adj_tbl <- tibble::rownames_to_column(adj_df, var = "rowname")
+  pval_tbl <- tibble::as_tibble(filtered_pvals, rownames = NULL)
+  
+  res_padj <- dplyr::bind_cols(pval_tbl, adj_tbl) |>
+    tibble::column_to_rownames(var = "rowname")
+  
+  rounded_log2rs <- log2rs |>
+    dplyr::mutate(
+      dplyr::across(
+        dplyr::matches("^log2Ratio|^FC\\s*\\("),
+        function(col_vals) round(col_vals, digits = 2L)
+      )
+    )
+  
+  if (!is.null(ids)) {
+    rownames(rounded_log2rs) <- ids
+  }
+  
+  cbind.data.frame(res_padj, rounded_log2rs, stringsAsFactors = FALSE)
 }
 
 
-#' Helper of \link{model_onechannel}.
-#' 
-#' One pair of contrast under a formula.
-#' 
+#' Filter proteins by group-level replicate counts and missingness
+#'
+#' Evaluates group-level non-missing observation counts (`dfN`) against two
+#' completeness rules across specified contrast pairs and group sets.
+#'
+#' @param dfN Numeric matrix or data frame of non-missing sample counts per
+#'   protein (rows) and experimental group (columns).
+#' @param flat_contr_elements List of elements within a pair of quotation marks
+#'   (contrast).
+#'
+#' @param nested_contr_elements Elements under a contrast at a nested structure.
+#' @param min_n_per_nested_group Minimum number of non-missing (`non-NA`)
+#'   observations required within a scope to qualify information borrowing.
+#' @return A logical vector indicating proteins that pass both filtering
+#'   criteria across all blocks in `element_pairs` and `flat_contr_elements`.
+check_contr_counts <- function (
+    nested_contr_elements = NULL, flat_contr_elements = NULL, dfN = NULL, 
+    min_n_per_nested_group = 3L) {
+  if (is.null(dfN) || is.null(flat_contr_elements) || 
+      !length(flat_contr_elements)) {
+    return(NULL)
+  }
+  
+  ### By a contrast
+  # All-NA groups was previously handled to obtain pVals and log2FCs.
+  # Now check the veracity of information neighbors
+  # 
+  # (1) At least half of the element groups with >= 2 measures; 
+  # (2) At least half of the element groups are not all-NA values 
+  #     at n_grps = 2 or 1/4 at n_grps = 4
+  # Also consistent with impute all_NA groups
+  
+  cnms <- colnames(dfN)
+
+  # (1) In each pair of elements under the current contrast, 
+  # at least one group has >= min_n_per_nested_group counts of measures.
+  if (!is.null(nested_contr_elements)) {
+    ok_nested_contr_elements <- lapply(
+      nested_contr_elements, function (p) {
+        valid_cols <- intersect(p, cnms)
+        
+        n_grps <- length(valid_cols)
+        if (!n_grps) {
+          return(rep(FALSE, nrow(dfN)))
+        }
+        if(n_grps != 2) {
+          stop("Developer: expect exactly two columns of data.")
+        }
+        dfN_sub <- dfN[, valid_cols, drop = FALSE]
+        
+        sparse_group_allowance <- ceiling(max(1, n_grps / 2))
+        all_na_group_allowance <- floor(max(1, n_grps / 4))
+        
+        (rowSums(dfN_sub >= min_n_per_nested_group, na.rm = TRUE) >= sparse_group_allowance) & 
+          (rowSums(dfN_sub == 0, na.rm = TRUE) <= all_na_group_allowance)
+      }
+    )
+    ok_nested_contr_elements <- Reduce(`&`, ok_nested_contr_elements)
+  } else {
+    ok_nested_contr_elements <- NULL
+  }
+  
+  # [x] For both nested and flat contrasts.
+  # Under the contrast, the number of completely missing groups <= .25 (1/4).
+  if (!is.null(flat_contr_elements)) {
+    valid_cols <- intersect(flat_contr_elements, cnms)
+    n_grps <- length(valid_cols)
+    if (!n_grps) {
+      return(rep(FALSE, nrow(dfN)))
+    }
+    dfN_sub <- dfN[, valid_cols, drop = FALSE]
+    
+    sparse_group_allowance <- ceiling(max(1, n_grps / 2))
+    all_na_group_allowance <- floor(max(1, n_grps / 4))
+    
+    ok_flat_contr_elements <- (rowSums(dfN_sub >= 2, na.rm = TRUE) >= sparse_group_allowance) &
+      (rowSums(dfN_sub == 0, na.rm = TRUE) <= all_na_group_allowance)
+  } else {
+    ok_flat_contr_elements <- NULL
+  }
+
+  if (!(is.null(ok_nested_contr_elements) | is.null(ok_flat_contr_elements))) {
+    ok_flat_contr_elements <- ok_flat_contr_elements & ok_nested_contr_elements
+  }
+  
+  ok_flat_contr_elements
+}
+
+
+#' Validates Contrast Names and Design Column Sample Counts
+#'
+#' Checks `contr_nms` for duplicate contrast names and warns when any column in
+#' `design` has only a single sample assigned (`colSums(design) == 1`).
+#'
+#' @param contr_nms Character vector of contrast names to check for
+#'   duplicates.
+#' @param design Numeric matrix or data frame representing the model design or
+#'   contrast indicator matrix.
+#' @param formula Formula object, call, or character string used in warning
+#'   messages.
+#'
+#' @return Invisible `NULL`. Called for validation side effects.
+#' @noRd
+check_contrast_names <- function(contr_nms, design, formula) {
+  dups <- which(duplicated(contr_nms))
+  if (length(dups) > 0L) {
+    stop(
+      "Duplicated contrasts found: ",
+      paste(contr_nms[dups], collapse = ", "),
+      call. = FALSE
+    )
+  }
+  
+  if (!is.null(design) && length(design) > 0L) {
+    col_sums <- colSums(design, na.rm = TRUE)
+    single_sample <- !is.na(col_sums) & (col_sums == 1)
+    
+    if (any(single_sample)) {
+      fml_str <- paste(as.character(formula), collapse = " ")
+      bad_names <- names(col_sums)[single_sample]
+      warning(
+        "Single sample condition: ",
+        paste(bad_names, collapse = ", "),
+        " under `",
+        fml_str,
+        "`.",
+        call. = FALSE
+      )
+    }
+  }
+  
+  invisible(NULL)
+}
+
+
+#' Runs Single-Channel Modeling Across Formula Design Specifications
+#'
+#' Iterates over a list of contrast design specifications (`fml_ops`), invokes
+#' [model_onechannel()] for each specification, and combines the resulting
+#' model tables column-wise.
+#'
+#' @param fml_ops List of formula design specifications produced by
+#'   [prepFml()] or [prep_formula_design()]. Default is `NULL`.
+#' @param formula Optional formula or contrast specification passed to
+#'   [model_onechannel()]. Default is `NULL`.
+#' @param id Character scalar naming the feature identifier column.
+#' @param flatten Logical scalar indicating whether contrast elements are
+#'   flattened across contrasts. Default is `TRUE`.
+#' @param label_scheme_sub Data frame containing sample metadata and group
+#'   assignments.
 #' @inheritParams model_onechannel
-hmodel_onechannel <- function (
-    fml_ops = NULL, formula = NULL, # fml_nm = NULL, 
-    dfR = NULL, dfI = NULL, id, flatten = TRUE, 
-    label_scheme_sub, complete_cases = FALSE, impute_group_na = TRUE, 
-    perc_baseline_intensity = 1E-4, abs_baselne_intensity = 1E5, 
-    method = "limma", padj_method = "BH", var_cutoff = 1E-3, pval_cutoff = 1.00, 
-    logFC_cutoff = log2(1), ...)
-{
-  non_fml_dots <- rlang::enexprs(...)
+#'
+#' @return A data frame combining the per-specification outputs from
+#'   [model_onechannel()] via [dplyr::bind_cols()].
+#' @noRd
+hmodel_onechannel <- function(
+    fml_ops = NULL,
+    formula = NULL,
+    dfR = NULL,
+    dfI = NULL,
+    id,
+    flatten = TRUE,
+    min_n_per_nested_group = 3L, 
+    label_scheme_sub,
+    complete_cases = FALSE,
+    impute_group_na = TRUE,
+    perc_baseline_intensity = 1e-4,
+    abs_baselne_intensity = 1e5,
+    method = "limma",
+    padj_method = "BH",
+    var_cutoff = 1e-3,
+    pval_cutoff = 1.00,
+    logFC_cutoff = log2(1),
+    ...) {
+  if (!length(fml_ops) || is.null(fml_ops)) {
+    return(dplyr::tibble())
+  }
   
+  non_fml_dots <- rlang::enexprs(...)
   df_op <- vector("list", length(fml_ops))
   
-  for (i in seq_along(fml_ops)) {
+  for (i in seq_along(df_op)) {
     df_op[[i]] <- model_onechannel(
-      fml_ops = fml_ops[[i]], formula = formula, 
-      dfR = dfR, dfI = dfI, id = id, 
-      label_scheme_sub = label_scheme_sub, complete_cases = complete_cases, 
-      impute_group_na = impute_group_na, 
-      perc_baseline_intensity = perc_baseline_intensity, 
-      abs_baselne_intensity = abs_baselne_intensity, 
-      method = method, padj_method = padj_method, var_cutoff = var_cutoff, 
-      pval_cutoff = pval_cutoff, logFC_cutoff = logFC_cutoff, 
-      !!!non_fml_dots)
+      fml_ops = fml_ops[[i]],
+      formula = formula,
+      dfR = dfR,
+      dfI = dfI,
+      id = id,
+      label_scheme_sub = label_scheme_sub,
+      complete_cases = complete_cases,
+      impute_group_na = impute_group_na,
+      perc_baseline_intensity = perc_baseline_intensity,
+      abs_baselne_intensity = abs_baselne_intensity,
+      min_n_per_nested_group = min_n_per_nested_group, 
+      method = method,
+      padj_method = padj_method,
+      var_cutoff = var_cutoff,
+      pval_cutoff = pval_cutoff,
+      logFC_cutoff = logFC_cutoff,
+      !!!non_fml_dots
+    )
   }
-
-  df_op <- dplyr::bind_cols(df_op)
-  # colnames(df_op) <- paste0(fml_nm, ".", colnames(df_op))
   
-  df_op
+  dplyr::bind_cols(df_op)
 }
 
 
-#' Factorial model formula for interaction terms. All factors under one channel
-#' in `label_scheme_sub`
-#' 
-#' @param formula Language; the formula in linear modeling.
-#' @param flatten Logical; flatten nested formula or not.
-#' @param dfI Intensity data frame.
+#' Fits Linear and Mixed-Effect Models for Single-Channel Contrast Formulas
+#'
+#' Fits single-channel linear models across contrast design specifications,
+#' optionally performs baseline-informed group NA imputation and blocking via
+#' random effects, summarizes p-values, adjusted p-values, and log2 fold
+#' changes, and appends any features filtered out prior to modeling.
+#'
+#' @param fml_ops Optional precomputed list of contrast design specifications
+#'   from [prepFml()] or [prep_formula_design()]. Default is `NULL`.
+#' @param formula Optional formula or contrast expression specifying model
+#'   terms, contrasts, and random effects. Default is `NULL`.
+#' @param dfR Optional data frame or matrix of log2 ratios or reporter values.
+#'   Default is `NULL`.
+#' @param dfI Optional data frame or matrix of feature intensities used for
+#'   missing-value counting and group imputation. Default is `NULL`.
+#' @param id Character scalar naming the feature identifier column.
+#' @param flatten Logical scalar indicating whether contrast elements are
+#'   flattened across contrasts. Default is `TRUE`.
+#' @param label_scheme_sub Data frame containing sample metadata and group
+#'   labels.
+#' @param complete_cases Logical scalar; if `TRUE`, retains only complete rows
+#'   in `dfR` prior to variance filtering. Default is `FALSE`.
+#' @param impute_group_na Logical scalar; if `TRUE` and `dfI` is supplied,
+#'   performs baseline-informed group missing-value imputation. Default is
+#'   `TRUE`.
+#' @param perc_baseline_intensity Numeric scalar percentile used to estimate
+#'   baseline intensity thresholds. Default is `1e-4`.
+#' @param abs_baselne_intensity Numeric scalar absolute baseline intensity floor.
+#'   Default is `1e5`.
+#' @param method Character scalar specifying the modeling method. Default is
+#'   `"limma"`.
+#' @param padj_method Character scalar passed to [stats::p.adjust()]. Default is
+#'   `"BH"`.
+#' @param var_cutoff Numeric scalar variance quantile cutoff passed to
+#'   [filterData()]. Default is `1e-3`.
+#' @param pval_cutoff Numeric scalar p-value cutoff passed to [lm_summary()].
+#'   Default is `1.00`.
+#' @param logFC_cutoff Numeric scalar fold-change cutoff passed to
+#'   [lm_summary()]. Default is `log2(1)`.
+#' @param ... Additional arguments passed to [prepFml()].
+#' @param min_n_per_nested_group Minimum number of non-missing (`non-NA`)
+#'   observations required within a scope to qualify information borrowing.
 #' @inheritParams info_anal
 #' @inheritParams gspaTest
 #' @inheritParams prnSig
+#'
 #' @importFrom MASS ginv
-model_onechannel <- function (
-    fml_ops = NULL, formula = NULL, dfR = NULL, dfI = NULL, id, flatten = TRUE, 
-    label_scheme_sub, complete_cases = FALSE, impute_group_na = TRUE, 
-    perc_baseline_intensity = 1E-4, abs_baselne_intensity = 1E5, 
-    method = "limma", padj_method = "BH", var_cutoff = 1E-3, pval_cutoff = 1.00, 
-    logFC_cutoff = log2(1), ...) 
-{
-  # formula = log2Ratio ~ Term["(Ner+Ner_PLUS_PD)/2-V", "Ner_PLUS_PD-V", "Ner-V"]  + (1|TMT_Set) + (1|Duplicate)
-  # formula = ~ Term["Ner-V", "Ner_PLUS_PD-PD", "(Ner_PLUS_PD-PD)-(Ner-V)"]
-  # formula = ~ Term["(Ner+Ner_PLUS_PD)/2-V", "Ner_PLUS_PD-V", "PD-V"]  + (1|TMT_Set)
-  # formula = ~ Term["(Ner+Ner_PLUS_PD)/2-V", "Ner_PLUS_PD-V", "PD-V"]  + (1|Duplicate)
-  # formula = log2Ratio ~ Term["(Ner+Ner_PLUS_PD)/2-V", "Ner_PLUS_PD-V", "PD-V"]
-  # formula = ~ Term["Ner-V", "PD-V", "(Ner_PLUS_PD-V)"] + (1|TMT_Set)
-  # formula = ~ Term["Ner-V", "PD-V", "(Ner_PLUS_PD-V)"] + (1|Duplicate)
-  # formula = ~ Term["Ner-PD", "V-PD", "(Ner_PLUS_PD-PD)"] + (1|Duplicate)
-  # formula = log2Ratio ~ Term
-  # formula = ~ Term[~V] # no interaction terms
-  # formula = ~ Term
-  
+#' @return A data frame of modeling results across contrasts, including rows
+#'   removed during filtering.
+#' @noRd
+model_onechannel <- function(
+    fml_ops = NULL,
+    formula = NULL,
+    dfR = NULL,
+    dfI = NULL,
+    id,
+    flatten = TRUE,
+    min_n_per_nested_group = 3L, 
+    label_scheme_sub,
+    complete_cases = FALSE,
+    impute_group_na = TRUE,
+    perc_baseline_intensity = 1e-4,
+    abs_baselne_intensity = 1e5,
+    method = "limma",
+    padj_method = "BH",
+    var_cutoff = 1e-3,
+    pval_cutoff = 1.00,
+    logFC_cutoff = log2(1),
+    ...) {
+  old_warn <- getOption("warn")
   options(warn = 1L)
+  on.exit(options(warn = old_warn), add = TRUE)
   
-  dots <- rlang::enexprs(...)
-  # lmFit_dots <- dots %>% .[. %in% c("method")]
-  # eBayes_dots <- dots %>% .[. %in% c("proportion")]
-  
-  # Backward compatibility
   if (is.null(fml_ops)) {
     fml_ops <- prepFml(
-      formula = formula, label_scheme_sub = label_scheme_sub, ...)
+      formula = formula,
+      label_scheme_sub = label_scheme_sub,
+      flatten = flatten,
+      ...
+    )
   }
   
-  elements    <- fml_ops[["elements"]]
-  contr_mat   <- fml_ops[["contr_mat"]]
-  contr_nms   <- colnames(contr_mat)
-  design      <- fml_ops[["design"]]
-  key_col     <- fml_ops[["key_col"]]
+  elements <- fml_ops[["elements"]]
+  contr_mat <- fml_ops[["contr_mat"]]
+  design <- fml_ops[["design"]]
+  key_col <- fml_ops[["key_col"]]
   random_vars <- fml_ops[["random_vars"]]
-  sub_contrs  <- fml_ops[["sub_contrs"]] # NULL if no nested structure
+  
+  # Contrasts: Split by contrasts (quotation marks)
+  contr_nms <- colnames(contr_mat)
+  
+  # Split by the first '-' within each pair of parentheses; otherwise NULL.
+  # (Contains '-' for nested contrasts)
+  sub_contrs <- fml_ops[["sub_contrs"]]
+  is_nested <- length(sub_contrs) > 0
+  
   label_scheme_sub_sub <- fml_ops[["label_scheme_sub_sub"]]
   
-  check_contrast_names(contr_nms = contr_nms, design = design, formula = formula)
-
-  # Set aside the name list as rows may drop in filtration
-  df_nms <- tibble::tibble(!!id := rownames(dfR))
+  check_contrast_names(
+    contr_nms = contr_nms,
+    design = design,
+    formula = formula
+  )
   
-  if (complete_cases) {
-    dfR <- dfR[complete.cases(dfR), ]
+  df_nms <- tibble::tibble(!!rlang::sym(id) := rownames(dfR))
+  
+  if (isTRUE(complete_cases)) {
+    dfR <- dfR[stats::complete.cases(dfR), , drop = FALSE]
   }
   
   sids <- label_scheme_sub_sub[["Sample_ID"]]
-  dfR  <- filterData(dfR, var_cutoff = var_cutoff)
-  dfR  <- dfR[, sids, drop = FALSE]
-  dfI  <- dfI[, sids, drop = FALSE]
-  dfI  <- dfI[rownames(dfI) %in% rownames(dfR), ]
+  dfR <- filterData(dfR, var_cutoff = var_cutoff)
+  dfR <- dfR[, sids, drop = FALSE]
   
-  if (!identical(colnames(dfI), colnames(dfR))) {
-    stop("Developer: Check mismatches between Intensity and Ratio data.")
+  if (!is.null(dfI)) {
+    dfI <- dfI[, sids, drop = FALSE]
+    dfI <- dfI[rownames(dfI) %in% rownames(dfR), , drop = FALSE]
+    
+    if (!identical(colnames(dfI), colnames(dfR))) {
+      stop("Developer: Check mismatches between Intensity and Ratio data.", call. = FALSE)
+    }
+    if (!identical(nrow(dfI), nrow(dfR))) {
+      stop("Developer: Check mismatches between Intensity and Ratio data.", call. = FALSE)
+    }
   }
-  
-  if (!identical(nrow(dfI), nrow(dfR))) {
-    stop("Developer: Check mismatches between Intensity and Ratio data.")
-  }
-  
-  ###
-  # Need to test the partial imputation at mixed effect modeling...
-  ###
   
   dfN <- count_non_na(
-    dfR = dfR, 
-    dfI = dfI, 
-    label_scheme_sub = label_scheme_sub_sub, 
-    col_group = key_col)
-  grps    <- attr(dfN, "grps")
-  ugrps   <- attr(dfN, "ugrps")
+    dfR = dfR,
+    dfI = dfI,
+    label_scheme_sub = label_scheme_sub_sub,
+    col_group = key_col
+  )
+  ugrps <- attr(dfN, "ugrps")
   n_ugrps <- length(ugrps)
-  dfsR    <- attr(dfN, "dfsR")
-  dfsI    <- attr(dfN, "dfsI")
   
-  # Unnested, unique contrast: 
-  #  "TG_NP-Veh_NP", "TG_CP-Veh_CP", "TG_ChA-Veh_ChA"
-  u_contrs <- if (length(sub_contrs)) {
-    unique(unlist(sub_contrs, recursive = FALSE))
-  } else {
-    unique(contr_nms)
-  }
-  
-  # Unnested, unique pairs of contrast: 
-  # [[1]] "TG_NP", "Veh_NP"; [[2]] "TG_CP", "Veh_CP"; [[3]] "TG_ChA", "Veh_ChA"
-  # Each pair_sub defines the scope of partial imputation.
-  pairs_sub <- lapply(u_contrs, find_contrast_elements)
-  
-  # Under the same formula: 
-  # if the same group occurred multiple times in pairs_sub (multiple contrast), 
-  #  the last imputation will be used for the group with the current setup.
-  # A use of different formulas can avoid this.
-  if (sum(lengths(pairs_sub)) > n_ugrps) {
+  # List of all possible paired comparisons in a term
+  element_pairs <- local({
+    flat_contrs <- if (is_nested) {
+      unique(unlist(sub_contrs, recursive = FALSE))
+    } else {
+      unique(contr_nms)
+    }
+    
+    lapply(flat_contrs, find_flat_contrast_elements)
+  })
+  # stopifnot(all(lengths(element_pairs) == 2))
+
+  if (sum(lengths(element_pairs)) > n_ugrps) {
     warning(
-      "Duplicated groups in \n", pairs_sub, 
-      "\nPartial imputation from the last occurance will be used.\n", 
-      "Consider using 'flatten = FALSE'.")
+      "Duplicated groups in\n",
+      paste(unlist(element_pairs), collapse = ", "),
+      "\nPartial imputation from the last occurrence will be used.\n",
+      "Consider using 'flatten = FALSE'.",
+      call. = FALSE
+    )
   }
   
-  # Subset of sample IDs within each pairs_sub
-  sids_sub  <- lapply(pairs_sub, function (x) {
+  sid_pairs <- lapply(element_pairs, function(grp_pair) {
     label_scheme_sub_sub |>
-      dplyr::filter(.data[[key_col]] %in% x) |>
+      dplyr::filter(.data[[key_col]] %in% grp_pair) |>
       dplyr::pull("Sample_ID")
   })
   
-  # [1] "TG_NP"  "Veh_NP" "TG_CP"  "Veh_CP"
-  # [1] "TG_ChA"  "Veh_ChA" "TG_NP"   "Veh_NP" 
-  # [1] "TG_ChA"  "Veh_ChA" "TG_CP"   "Veh_CP" 
-  groups_sub <- lapply(contr_nms, find_contrast_elements)
-  groups_sub <- lapply(groups_sub, unique)
+  # List of elements by each contrast (delimited by a pair of quotation marks)
+  flat_contr_elements <- lapply(contr_nms, function(x) {
+    unique(find_flat_contrast_elements(x))
+  })
   
-  if (impute_group_na && !is.null(dfI)) {
+  # Nested list of elements by each contrast (delimited by sub-contrast - a pair of parenthesis)
+  nested_contr_elements <- if (is_nested) {
+    lapply(sub_contrs, function(x) {
+      unique(find_nested_contrast_elements(x))
+    })
+  } else {
+    NULL
+  }
+  
+  if (isTRUE(impute_group_na) && !is.null(dfI)) {
     dfI[dfI < 1.0] <- 1.0
     
     ans_base_y <- base_sigtest_y(
-      dfR = dfR, dfI = dfI, elements = elements, key_col = key_col, 
-      perc_baseline_intensity = perc_baseline_intensity, 
-      abs_baselne_intensity = abs_baselne_intensity, 
-      label_scheme_sub_sub = label_scheme_sub_sub, seed = 1234L)
+      dfR = dfR,
+      dfI = dfI,
+      elements = elements,
+      key_col = key_col,
+      perc_baseline_intensity = perc_baseline_intensity,
+      abs_baselne_intensity = abs_baselne_intensity,
+      label_scheme_sub_sub = label_scheme_sub_sub,
+      seed = 1234L
+    )
     dfsR <- ans_base_y[["log2R"]]
     dfsI <- ans_base_y[["Intensity"]]
     ys_base <- ans_base_y[["baseline"]]
     
-    mapply(function (x, y) {
-      if (!identical(rownames(x), rownames(y))) {
-        stop("Developer: check for mismatched row names.")
-      }
-      
-      if (!identical(colnames(x), colnames(y))) {
-        stop("Developer: check for mismatched column names.")
-      }
-    }, dfsR, dfsI)
+    mapply(
+      function(r_mat, i_mat) {
+        if (!identical(rownames(r_mat), rownames(i_mat))) {
+          stop("Developer: check for mismatched row names.", call. = FALSE)
+        }
+        if (!identical(colnames(r_mat), colnames(i_mat))) {
+          stop("Developer: check for mismatched column names.", call. = FALSE)
+        }
+        NULL
+      },
+      dfsR,
+      dfsI
+    )
     
-    if (length(sub_contrs)) {
-      for (i in seq_along(pairs_sub)) {
-        # Sample pairs and IDs within an inner parentheses of a nested structure
-        # e .g., C_ChA-A_ChA in "(C_ChA-A_ChA)-(C_NP-A_NP)"
-        pairi <- pairs_sub[[i]]
-        sidsi <- sids_sub[[i]]
+    # [x] A pair of parentheses (sub-contrast) defines the data scope.
+    # [x] Update data by each sub-contrast within a contrast (quotation marks).
+    # [x] Assume each group shows up once within a contrast, 
+    #     which is the case for translocation assessment by Delta-of-delta.
+    # [x] Otherwise, later group imputation will overwrite the previous, e.g, 
+    #     use (A+B-C/2) an avoid (A-C)+(B-C). 
+    # 
+    # [x] Try to stick to the convention of no duplicated groups in a contrast.
+    
+    if (is_nested) {
+      for (i in seq_along(element_pairs)) {
+        # By sub-contrast
+        pairi <- element_pairs[[i]]
+        sidsi <- sid_pairs[[i]]
         
-        # Information borrowing is strictly under the sample space defined 
-        #  inside the parentheses 
-        # E.g., the same group of TG_CP will be imputed differently based on its 
-        #  counterpart
         ans2 <- impute_baseline_ints(
-          dfsR = dfsR[pairi], 
-          dfsI = dfsI[pairi], 
-          dfR  = dfR[, sidsi, drop = FALSE], 
-          dfI  = dfI[, sidsi, drop = FALSE], 
-          ys_base = ys_base[pairi], 
-          sample_ids = sidsi)
+          dfsR = dfsR[pairi],
+          dfsI = dfsI[pairi],
+          dfR = dfR[, sidsi, drop = FALSE],
+          dfI = dfI[, sidsi, drop = FALSE],
+          ys_base = ys_base[pairi],
+          min_n_per_nested_group = min_n_per_nested_group, 
+          sample_ids = sidsi
+        )
         dfI[, sidsi] <- ans2[["Intensity"]]
         dfR[, sidsi] <- ans2[["log2R"]]
         
         tempi <- sep_data_by_group(
-          elements = elements, dfR = dfR, dfI = dfI, sids = sids,
-          key_col = key_col, label_scheme = label_scheme_sub_sub)
-        dfsI <- lapply(tempi, `[[`, "Intensity")
-        dfsR <- lapply(tempi, `[[`, "log2R")
-        
-        rm(list = c("ans2", "tempi", "pairi", "sidsi"))
+          elements = elements,
+          dfR = dfR,
+          dfI = dfI,
+          sids = sids,
+          key_col = key_col,
+          label_scheme = label_scheme_sub_sub
+        )
+        dfsI <- lapply(tempi, function(item) item[["Intensity"]])
+        dfsR <- lapply(tempi, function(item) item[["log2R"]])
       }
       
       dfI <- dfI[, sids, drop = FALSE]
       dfR <- dfR[, sids, drop = FALSE]
-    } else { # no nested contrast
+    } else {
       ans2 <- impute_baseline_ints(
-        dfsR = dfsR, dfsI = dfsI, dfR = dfR, dfI = dfI, 
-        ys_base = ys_base, sample_ids = sids)
+        dfsR = dfsR,
+        dfsI = dfsI,
+        dfR = dfR,
+        dfI = dfI,
+        ys_base = ys_base,
+        min_n_per_nested_group = min_n_per_nested_group, 
+        sample_ids = sids
+      )
       dfI <- ans2[["Intensity"]]
       dfR <- ans2[["log2R"]]
       dfI <- dfI[, sids, drop = FALSE]
       dfR <- dfR[, sids, drop = FALSE]
-      rm(list = "ans2")
-      
     }
-    
-    rm(list = c("ans_base_y", "ys_base"))
   }
   
-  local({
-    if ((ncol <- ncol(dfR)) < 4L) 
-      warning(formula, ": the total number of samples is ", ncol, ".\n", 
-              "May need more samples for statistical tests.")
-  })
+  n_samples <- ncol(dfR)
+  if (n_samples < 4L) {
+    fml_label <- paste(as.character(formula), collapse = " ")
+    warning(
+      fml_label,
+      ": the total number of samples is ",
+      n_samples,
+      ".\nMay need more samples for statistical tests.",
+      call. = FALSE
+    )
+  }
   
   if (length(random_vars)) {
     if (length(random_vars) > 1L) {
-      warning("Uses only the first random variable: ", random_vars[1])
+      warning(
+        "Uses only the first random variable: ",
+        random_vars[1L],
+        call. = FALSE
+      )
     }
     
-    design_random <- label_scheme_sub_sub[[random_vars[1]]] 
-    corfit <- duplicateCorrelation(dfR, design = design, block = design_random)
+    design_random <- label_scheme_sub_sub[[random_vars[1L]]]
+    corfit <- suppressWarnings(
+      limma::duplicateCorrelation(
+        dfR,
+        design = design,
+        block = design_random
+      )
+    )
     
-    fit <- lmFit(dfR, design = design, 
-                 block = design_random, 
-                 correlation = corfit$consensus) |>
-      contrasts.fit(contr_mat) |>
-      eBayes() |>
-      suppressWarnings()
+    fit <- suppressWarnings(
+      limma::lmFit(
+        dfR,
+        design = design,
+        block = design_random,
+        correlation = corfit$consensus
+      ) |>
+        limma::contrasts.fit(contr_mat) |>
+        limma::eBayes()
+    )
   } else {
-    fit <- lmFit(dfR, design = design) |>
-      contrasts.fit(contr_mat) |>
-      eBayes() |> 
-      suppressWarnings()
+    fit <- suppressWarnings(
+      limma::lmFit(dfR, design = design) |>
+        limma::contrasts.fit(contr_mat) |>
+        limma::eBayes()
+    )
   }
   
   print(design)
   print(contr_mat)
   
-  ## limma
   log2rs <- data.frame(fit$coefficients, check.names = FALSE)
-  pvals  <- data.frame(fit$p.value, check.names = FALSE)
+  pvals <- data.frame(fit$p.value, check.names = FALSE)
   names(log2rs) <- paste0("log2Ratio (", names(log2rs), ")")
-  names(pvals)  <- paste0("pVal (", names(pvals), ")")
+  names(pvals) <- paste0("pVal (", names(pvals), ")")
   
   if (!identical(rownames(dfN), rownames(pvals))) {
-    stop("Developer: check for mismatches.")
+    stop("Developer: check for mismatches.", call. = FALSE)
   }
   
   res_lm <- lm_summary(
-    pvals = pvals, log2rs = log2rs, dfN = dfN, 
-    contr_nms = contr_nms, groups_sub = groups_sub, 
-    pval_cutoff = pval_cutoff, logFC_cutoff = logFC_cutoff, 
-    padj_method = padj_method)
+    pvals = pvals,
+    log2rs = log2rs,
+    dfN = dfN,
+    contr_nms = contr_nms,
+    element_pairs = element_pairs, 
+    flat_contr_elements = flat_contr_elements,
+    nested_contr_elements = nested_contr_elements, 
+    is_nested = is_nested, 
+    min_n_per_nested_group = min_n_per_nested_group, 
+    pval_cutoff = pval_cutoff,
+    logFC_cutoff = logFC_cutoff,
+    padj_method = padj_method
+  )
   
-  bads <- df_nms[!df_nms[[id]] %in% rownames(res_lm), ] |>
+  missing_mask <- !(df_nms[[id]] %in% rownames(res_lm))
+  bads <- df_nms[missing_mask, , drop = FALSE] |>
     tibble::column_to_rownames(var = id)
   
   df_op <- dplyr::bind_rows(res_lm, bads)
   
-  if (replace_na_vals <- FALSE) {
+  replace_na_vals <- FALSE
+  if (isTRUE(replace_na_vals)) {
     df_op <- df_op |>
       dplyr::mutate(
         dplyr::across(
           dplyr::matches("^(pVal \\(|adjP \\()"),
-          function (x) tidyr::replace_na(as.numeric(x), 1)
-        ))
-    
-    df_op <- df_op |>
-      dplyr::mutate(
+          function(col_vals) tidyr::replace_na(as.numeric(col_vals), 1)
+        ),
         dplyr::across(
-          dplyr::matches("^log2Ratio \\(", ),
-          function (x) tidyr::replace_na(x, 0.0)
-        ))
-    
-    df_op <- df_op |>
-      dplyr::mutate(
+          dplyr::matches("^log2Ratio \\("),
+          function(col_vals) tidyr::replace_na(col_vals, 0.0)
+        ),
         dplyr::across(
-          dplyr::matches("^FC \\(", ),
-          function (x) tidyr::replace_na(x, 1.0)
-        ))
+          dplyr::matches("^FC \\("),
+          function(col_vals) tidyr::replace_na(col_vals, 1.0)
+        )
+      )
   }
   
   df_op
 }
 
 
-#' Significance tests
+#' Performs Statistical Significance Testing Across Formulas and Contrasts
 #'
-#' @param data_type The type of data being either \code{Peptide} or
-#'   \code{Protein}.
-#' @param flatten Logical; flatten nested formula or not.
-#' @inheritParams info_anal
-#' @inheritParams gspaTest
-#' @inheritParams prnSig
-#' @import limma stringr purrr tidyr dplyr
-#' @importFrom magrittr %>% %T>% %$% %<>%
-sigTest <- function(df, id, label_scheme_sub, flatten = TRUE, 
-                    scale_log2r = TRUE, complete_cases = FALSE, 
-                    impute_na = FALSE, impute_group_na = TRUE, 
-                    perc_baseline_intensity = 1E-4, 
-                    abs_baselne_intensity = 1E5, 
-                    rm_allna = FALSE, method_replace_na = "none", 
-                    filepath, filename, 
-                    method, padj_method, var_cutoff, pval_cutoff, logFC_cutoff, 
-                    data_type, anal_type, ...) 
-{
+#' Filters and prepares data matrices, saves formula configurations to disk,
+#' computes linear or mixed-effects models across formula specifications via
+#' [model_onechannel()] or [hmodel_onechannel()], appends test outputs to the
+#' input data frame, formats p-value and adjusted p-value columns, and writes
+#' formatted text and Excel deliverables.
+#'
+#' @param df Input data frame containing expression or ratio measurements along
+#'   with feature metadata columns.
+#' @param id Character scalar naming the feature identifier column (e.g.,
+#'   `"pep_seq"`, `"pep_seq_mod"`, `"prot_acc"`, or `"gene"`).
+#' @param label_scheme_sub Data frame containing sample metadata and group
+#'   assignments.
+#' @param flatten Logical scalar; if `TRUE`, flattens contrast designs into a
+#'   single modeling table. Default is `TRUE`.
+#' @param scale_log2r Logical scalar indicating whether to log2-scale ratio
+#'   data during matrix preparation. Default is `TRUE`.
+#' @param complete_cases Logical scalar; if `TRUE`, retains only complete cases
+#'   prior to variance filtering. Default is `FALSE`.
+#' @param impute_na Logical scalar indicating whether overall missing-value
+#'   imputation was applied. Default is `FALSE`.
+#' @param impute_group_na Logical scalar; if `TRUE`, performs baseline-informed
+#'   group NA imputation. Default is `TRUE`.
+#' @param perc_baseline_intensity Numeric scalar percentile used for baseline
+#'   intensity calculations. Default is `1e-4`.
+#' @param abs_baselne_intensity Numeric scalar absolute baseline intensity
+#'   floor. Default is `1e5`.
+#' @param rm_allna Logical scalar indicating whether all-NA columns should be
+#'   removed during preparation. Default is `FALSE`.
+#' @param method_replace_na Character scalar specifying simple missing-value
+#'   replacement strategies (e.g., `"none"` or `"min"`). Default is `"none"`.
+#' @param filepath Character scalar giving the target output directory path.
+#' @param filename Character scalar giving the target output file name base.
+#' @param method Character scalar specifying the modeling method passed to
+#'   [model_onechannel()].
+#' @param padj_method Character scalar specifying the p-value adjustment method.
+#' @param var_cutoff Numeric scalar variance quantile cutoff for filtering features.
+#' @param pval_cutoff Numeric scalar raw p-value cutoff.
+#' @param logFC_cutoff Numeric scalar fold-change cutoff.
+#' @param data_type Character scalar specifying the dataset entity type, either
+#'   `"Peptide"` or `"Protein"`.
+#' @param anal_type Character scalar defining the analysis workflow type.
+#' @param ... Dynamic dots containing filter, arrange, and formula specifications.
+#'
+#' @return Invisibly returns `df_op`, the combined data frame containing original
+#'   metadata, calculated ratios, log2 fold changes, p-values, and adjusted p-values.
+#' @noRd
+sigTest <- function(
+    df,
+    id,
+    label_scheme_sub,
+    flatten = TRUE,
+    scale_log2r = TRUE,
+    complete_cases = FALSE,
+    impute_na = FALSE,
+    impute_group_na = TRUE,
+    perc_baseline_intensity = 1e-4,
+    abs_baselne_intensity = 1e5,
+    rm_allna = FALSE,
+    min_n_per_nested_group = 3L, 
+    method_replace_na = "none",
+    filepath,
+    filename,
+    method,
+    padj_method,
+    var_cutoff,
+    pval_cutoff,
+    logFC_cutoff,
+    data_type,
+    anal_type,
+    ...) {
+  old_warn <- getOption("warn")
   options(warn = 1L)
+  on.exit(options(warn = old_warn), add = TRUE)
   
   dat_dir <- get_gl_dat_dir()
   
-  stopifnot(vapply(c(var_cutoff, pval_cutoff, logFC_cutoff), is.numeric, 
-                   logical(1L)))
+  stopifnot(vapply(
+    c(var_cutoff, pval_cutoff, logFC_cutoff),
+    is.numeric,
+    logical(1L)
+  ))
   
-  dots         <- rlang::enexprs(...)
-  lang_dots    <- dots[unlist(lapply(dots, is.language))]
-  filter_dots  <- lang_dots[grepl("^filter_", names(lang_dots))]
+  dots <- rlang::enexprs(...)
+  lang_dots <- dots[vapply(dots, is.language, logical(1L))]
+  filter_dots <- lang_dots[grepl("^filter_", names(lang_dots))]
   arrange_dots <- lang_dots[grepl("^arrange_", names(lang_dots))]
-  dots         <- dots[!dots %in% c(filter_dots, arrange_dots)]
+  dots <- dots[!dots %in% c(filter_dots, arrange_dots)]
   non_fml_dots <- dots[!purrr::map_lgl(dots, is_formula)]
-  dots         <- dots[purrr::map_lgl(dots, is_formula)]
+  dots <- dots[purrr::map_lgl(dots, is_formula)]
   
   if (id %in% c("pep_seq", "pep_seq_mod")) {
-    # need the assignment; otherwise when `load()`, the object is named `dots`
     pepSig_formulas <- dots
-    save(pepSig_formulas, 
-         file = file.path(dat_dir, "Calls/pepSig_formulas.rda"))
+    save(
+      pepSig_formulas,
+      file = file.path(dat_dir, "Calls/pepSig_formulas.rda")
+    )
     rm(list = "pepSig_formulas")
-  } 
-  else if (id %in% c("prot_acc", "gene")) {
+  } else if (id %in% c("prot_acc", "gene")) {
     if (!length(dots)) {
       dots <- concat_fml_dots()
     }
     
     prnSig_formulas <- dots
-    save(prnSig_formulas, 
-         file = file.path(dat_dir, "Calls", "prnSig_formulas.rda"))
+    save(
+      prnSig_formulas,
+      file = file.path(dat_dir, "Calls", "prnSig_formulas.rda")
+    )
     rm(list = "prnSig_formulas")
-  }	
+  }
   
   fn_prefix2 <- if (impute_na) "_impNA_pVals.txt" else "_pVals.txt"
   
   tempdata <- df |>
     filters_in_call(!!!filter_dots) |>
     arrangers_in_call(!!!arrange_dots) |>
-    prepDM(id = id, 
-           scale_log2r = scale_log2r, 
-           sub_grp = label_scheme_sub$Sample_ID, 
-           anal_type = anal_type, 
-           rm_allna = rm_allna)
+    prepDM(
+      id = id,
+      scale_log2r = scale_log2r,
+      sub_grp = label_scheme_sub$Sample_ID,
+      anal_type = anal_type,
+      rm_allna = rm_allna
+    )
   dfR <- tempdata[["log2R"]]
   dfI <- tempdata[["Intensity"]]
   rm(list = "tempdata")
   
-  # In case of all-NA sample columns being removed from dfR
-  label_scheme_sub <- label_scheme_sub |> 
-    dplyr::filter(Sample_ID %in% colnames(dfR))
+  label_scheme_sub <- label_scheme_sub |>
+    dplyr::filter(.data$Sample_ID %in% colnames(dfR))
   
-  # Mostly likely won't incur this
   dfR <- local({
-    if ((!impute_na) && method_replace_na == "min") {
-      row_mins <- apply(dfR, 1, FUN = min, na.rm = TRUE)
-      row_sds  <- apply(dfR, 1, FUN = sd,  na.rm = TRUE)
-      row_sds[is.na(row_sds)] <- 5E-3
+    if (!impute_na && identical(method_replace_na, "min")) {
+      row_mins <- apply(dfR, 1L, FUN = min, na.rm = TRUE)
+      row_sds <- apply(dfR, 1L, FUN = stats::sd, na.rm = TRUE)
+      row_sds[is.na(row_sds)] <- 5e-3
       n_nas <- rowSums(is.na(dfR))
       
       for (i in seq_along(row_mins)) {
         n_i <- n_nas[[i]]
-        
-        if (n_i > 0) {
-          vals <- rnorm(n_i, mean = row_mins[[i]] - 1, sd = row_sds[[i]]/5)
+        if (n_i > 0L) {
+          vals <- stats::rnorm(
+            n_i,
+            mean = row_mins[[i]] - 1,
+            sd = row_sds[[i]] / 5
+          )
           x <- dfR[i, ]
           x[is.na(x)] <- vals
           dfR[i, ] <- x
         }
       }
     }
-    
     dfR
   })
-
-  # Significance test by each formula
-  # Partial missing value imputation depends on lm contrasts
   
-  fml_ops <- lapply(dots, prepFml, label_scheme_sub = label_scheme_sub, 
-                    flatten = flatten, ...)
+  fml_ops <- lapply(
+    dots,
+    prepFml,
+    label_scheme_sub = label_scheme_sub,
+    flatten = flatten,
+    ...
+  )
   
   df_op <- vector("list", length(dots))
-  names(df_op) <- fml_nms <- names(fml_ops)
+  names(df_op) <- names(fml_ops)
   
   for (i in seq_along(df_op)) {
     dots_i <- dots[[i]]
@@ -861,809 +1530,1146 @@ sigTest <- function(df, id, label_scheme_sub, flatten = TRUE,
     
     if (flatten) {
       df_op[[i]] <- model_onechannel(
-        formula = dots_i, fml_ops = fml_ops_i, 
-        dfR = dfR, dfI = dfI, id = id, 
-        label_scheme_sub = label_scheme_sub, complete_cases = complete_cases, 
-        impute_group_na = impute_group_na, 
-        perc_baseline_intensity = perc_baseline_intensity, 
-        abs_baselne_intensity = abs_baselne_intensity, 
-        method = method, padj_method = padj_method, var_cutoff = var_cutoff, 
-        pval_cutoff = pval_cutoff, logFC_cutoff = logFC_cutoff, 
-        !!!non_fml_dots)
-    } else {
-      df_op[[i]] <- hmodel_onechannel(
-        formula = dots_i, fml_ops = fml_ops_i, # fml_nm = fml_nms[[i]], 
-        dfR = dfR, dfI = dfI, id = id, 
-        label_scheme_sub = label_scheme_sub, complete_cases = complete_cases, 
-        impute_group_na = impute_group_na, 
-        perc_baseline_intensity = perc_baseline_intensity, 
-        abs_baselne_intensity = abs_baselne_intensity, 
-        method = method, padj_method = padj_method, var_cutoff = var_cutoff, 
-        pval_cutoff = pval_cutoff, logFC_cutoff = logFC_cutoff, 
+        formula = dots_i,
+        fml_ops = fml_ops_i,
+        dfR = dfR,
+        dfI = dfI,
+        id = id,
+        label_scheme_sub = label_scheme_sub,
+        complete_cases = complete_cases,
+        impute_group_na = impute_group_na,
+        perc_baseline_intensity = perc_baseline_intensity,
+        abs_baselne_intensity = abs_baselne_intensity,
+        min_n_per_nested_group = min_n_per_nested_group, 
+        method = method,
+        padj_method = padj_method,
+        var_cutoff = var_cutoff,
+        pval_cutoff = pval_cutoff,
+        logFC_cutoff = logFC_cutoff,
         !!!non_fml_dots
       )
-      
-      # colnames(df_op[[i]]) <- paste0(names(df_op)[[i]], ".", colnames(df_op[[i]]))
+    } else {
+      df_op[[i]] <- hmodel_onechannel(
+        formula = dots_i,
+        fml_ops = fml_ops_i,
+        dfR = dfR,
+        dfI = dfI,
+        id = id,
+        label_scheme_sub = label_scheme_sub,
+        complete_cases = complete_cases,
+        impute_group_na = impute_group_na,
+        perc_baseline_intensity = perc_baseline_intensity,
+        abs_baselne_intensity = abs_baselne_intensity,
+        min_n_per_nested_group = min_n_per_nested_group, 
+        method = method,
+        padj_method = padj_method,
+        var_cutoff = var_cutoff,
+        pval_cutoff = pval_cutoff,
+        logFC_cutoff = logFC_cutoff,
+        !!!non_fml_dots
+      )
     }
   }
-
+  
   df_op <- do.call("cbind", df_op)
   
-  # record the `scale_log2r` status; otherwise, need to indicate it in a way
-  # for example, `_N` or `_Z` in file names
   local({
-    dir.create(file.path(dat_dir, "Calls"), recursive = TRUE, 
-               showWarnings = FALSE)	  
+    dir.create(
+      file.path(dat_dir, "Calls"),
+      recursive = TRUE,
+      showWarnings = FALSE
+    )
     
-    type <- if (data_type == "Peptide")
+    type <- if (identical(data_type, "Peptide")) {
       "pep"
-    else if (data_type == "Protein")
+    } else if (identical(data_type, "Protein")) {
       "prn"
-    else
+    } else {
       stop("`data_type` needs to be either `Peptide` or `Protein`.")
+    }
     
-    file <- paste0(type, "Sig_imp", ifelse(impute_na, "TRUE", "FALSE"), ".rda")
+    file <- paste0(type, "Sig_imp", if (impute_na) "TRUE" else "FALSE", ".rda")
     
-    call_pars <- c(scale_log2r = scale_log2r, 
-                   complete_cases = complete_cases, 
-                   impute_na = impute_na) %>% 
-      as.list()
+    call_pars <- as.list(c(
+      scale_log2r = scale_log2r,
+      complete_cases = complete_cases,
+      impute_na = impute_na
+    ))
     
     save(call_pars, file = file.path(dat_dir, "Calls", file))
   })
   
-  df_op <- df_op %>%
-    tibble::rownames_to_column(id) %>% 
-    dplyr::mutate(!!id := forcats::fct_na_value_to_level(!!rlang::sym(id))) %>% 
-    dplyr::right_join(df, ., by = id)
+  df_op <- df_op |>
+    tibble::rownames_to_column(id) |>
+    dplyr::mutate(
+      !!rlang::sym(id) := forcats::fct_na_value_to_level(!!rlang::sym(id))
+    ) |>
+    dplyr::right_join(df, y = _, by = id)
   
-  tempdata <- df_op %>%
-    dplyr::mutate_at(.vars = grep("pVal\\s+", names(.)), format, 
-                     scientific = TRUE, digits = 2L) %>%
-    dplyr::mutate_at(.vars = grep("adjP\\s+", names(.)), format, 
-                     scientific = TRUE, digits = 2L) %T>% 
-    write.table(file.path(filepath, paste0(data_type, fn_prefix2)), sep = "\t",
-                col.names = TRUE, row.names = FALSE)
-
+  tempdata <- df_op |>
+    dplyr::mutate(
+      dplyr::across(
+        dplyr::matches("pVal\\s+"),
+        function(x) format(x, scientific = TRUE, digits = 2L)
+      ),
+      dplyr::across(
+        dplyr::matches("adjP\\s+"),
+        function(x) format(x, scientific = TRUE, digits = 2L)
+      )
+    )
+  
+  utils::write.table(
+    tempdata,
+    file = file.path(filepath, paste0(data_type, fn_prefix2)),
+    sep = "\t",
+    col.names = TRUE,
+    row.names = FALSE
+  )
+  
   wb <- openxlsx::createWorkbook("proteoQ")
   openxlsx::addWorksheet(wb, sheetName = "Results")
   openxlsx::writeData(wb, sheet = "Results", tempdata)
   openxlsx::saveWorkbook(
-    wb, file = file.path(filepath, paste0(data_type, "_pVals.xlsx")), 
-    overwrite = TRUE) 
+    wb,
+    file = file.path(filepath, paste0(data_type, "_pVals.xlsx")),
+    overwrite = TRUE
+  )
   
   invisible(df_op)
 }
 
 
-#' Helper of \link{impute_baseline_int}.
+#' Imputes All-NA Group Intensities Using Complementary Group Means
 #'
-#' @param dfRg The data frame of log2Ratios belongs to the current group
-#'   \code{g}.
-#' @param dfIg The data frame of intensities belongs to the current group
-#'   \code{g}.
-#' @param g The current group.
-#' @param b The current baseline intensities. Each value corresponds to one
-#'   sample.
-#' @param dfsR All data frames of log2Ratios.
-#' @param dfsI All data frames of intensities.
-#' @param grps All groups
-himpute_baseline <- function (dfRg, dfIg, g, b, dfsR, dfsI, grps) {
-  # Complementary columns
-  oths <- !grps %in% g
-  dfRc <- dfsR[oths]
+#' Identifies rows where all intensity values in group `g` are missing while at
+#' least one complementary group has three or more non-missing values, then
+#' updates those rows using the minimum of baseline intensities `b` and mean
+#' complementary intensities across other groups.
+#'
+#' @param dfRg Data frame or matrix of log2 ratios for group `g`.
+#' @param dfIg Data frame or matrix of intensities for group `g`.
+#' @param g Character scalar naming the target group.
+#' @param b Numeric vector of baseline intensities aligned with columns of
+#'   `dfIg`.
+#' @param dfsR List of log2-ratio data frames or matrices across groups.
+#' @param dfsI List of intensity data frames or matrices across groups.
+#' @param grps Character vector of group labels corresponding to `dfsR` and
+#'   `dfsI`.
+#' @param min_n_per_nested_group Minimum number of non-missing (`non-NA`)
+#'   observations required within a scope to qualify information borrowing.
+#' @return A list containing updated `log2R` and `Intensity` objects,
+#'   complementary row means (`ybars_c`), logical row indicators `rows_a` and
+#'   `rows_b`, and logical flag `imp` indicating whether imputation occurred.
+#' @noRd
+himpute_baseline <- function(dfRg, dfIg, g, b, dfsR, dfsI, grps, min_n_per_nested_group = 3L) {
+  oths <- !(grps %in% g)
   dfIc <- dfsI[oths]
-
-  # At least one group with >= 3 values from the complementary
-  okc <- lapply(dfIc, function (x) {
-    rowSums(!is.na(x), na.rm = TRUE) >= 3L
-  }) |>
-    purrr::reduce(`|`)
   
-  n_col   <- ncol(dfIg)
-  all_nas <- rowSums(is.na(dfIg)) == n_col
-  okc_a   <- all_nas & okc
-  okc_b   <- all_nas & !okc
+  n_rows <- nrow(dfIg)
+  n_cols <- ncol(dfIg)
+  all_nas <- rowSums(is.na(dfIg)) == n_cols
   
-  # For 'sigTest', info borrowed from sub universe defined by formulas;
-  # For 'analTrend', info borrows from the whole universe
-  ybars_c <- rowMeans(sapply(dfIc, rowMeans, na.rm = TRUE), na.rm = TRUE)
-  ybars_c[is.nan(ybars_c)] <- NA_real_
-  ybars_c_sub <- ybars_c[okc_a]
-  
-  # No all-NA rows for imputation
-  if (!sum(all_nas)) {
-    return(list(log2R = dfRg, Intensity = dfIg, ybars_c = ybars_c, 
-                rows_a = okc_a, rows_b = okc_b, imp = FALSE))
+  okc <- if (length(dfIc) > 0L) {
+    comp_flags <- lapply(dfIc, function(comp_df) {
+      rowSums(!is.na(comp_df), na.rm = TRUE) >= min_n_per_nested_group
+    })
+    Reduce(`|`, comp_flags)
+  } else {
+    rep(FALSE, n_rows)
   }
   
-  # Update intensities; values remains all NA for 'okc_b' rows.
-  for (i in seq_along(dfIg)) {
-    dfIg[okc_a, i] <- pmin(b[[i]], ybars_c_sub)
+  okc_a <- all_nas & okc
+  okc_b <- all_nas & !okc
+  
+  ybars_c <- if (length(dfIc) > 0L) {
+    comp_means <- sapply(dfIc, function(comp_df) {
+      rowMeans(comp_df, na.rm = TRUE)
+    })
+    means_vec <- rowMeans(comp_means, na.rm = TRUE)
+    means_vec[is.nan(means_vec)] <- NA_real_
+    means_vec
+  } else {
+    rep(NA_real_, n_rows)
   }
   
-  list(log2R = dfRg, Intensity = dfIg, ybars_c = ybars_c, 
-       rows_a = okc_a, rows_b = okc_b, imp = TRUE)
+  if (!any(all_nas)) {
+    return(list(
+      log2R = dfRg,
+      Intensity = dfIg,
+      ybars_c = ybars_c,
+      rows_a = okc_a,
+      rows_b = okc_b,
+      imp = FALSE
+    ))
+  }
+  
+  if (any(okc_a)) {
+    ybars_c_sub <- ybars_c[okc_a]
+    for (j in seq_len(n_cols)) {
+      b_j <- rep(b[[j]], length.out = length(ybars_c_sub))
+      dfIg[okc_a, j] <- pmin(b_j, ybars_c_sub, na.rm = TRUE)
+    }
+  }
+  
+  list(
+    log2R = dfRg,
+    Intensity = dfIg,
+    ybars_c = ybars_c,
+    rows_a = okc_a,
+    rows_b = okc_b,
+    imp = TRUE
+  )
 }
 
 
-#' Imputation of baseline intensities.
+#' Imputes Baseline Group Intensities and Updates Log2 Ratios
 #'
-#' The values of log2Ratios are derived accordingly.
+#' Runs `himpute_baseline()` across each group in `dfsR` and `dfsI`,
+#' optionally overwrites low-quality rows per group when
+#' `impute_low_qualities` is `TRUE`, binds and orders columns by `sample_ids`,
+#' and recomputes `log2R` values for rows flagged in `rows_a` relative to row
+#' mean intensities.
 #'
-#' Also used in trend analysis where the groups are flat without nest
-#' structures.
+#' @param dfsR Named list of group-level `log2R` data frames or matrices.
+#' @param dfsI Named list of group-level intensity data frames or matrices
+#'   aligned with `dfsR`.
+#' @param dfR Data frame or matrix of full-dataset `log2R` values (accepted
+#'   in the signature; reconstructed from group outputs in the returned list).
+#' @param dfI Data frame or matrix of full-dataset intensities (accepted in
+#'   the signature; reconstructed from group outputs in the returned list).
+#' @param ys_base List or vector of baseline intensity inputs passed per group
+#'   as `b` to `himpute_baseline()` (in `prepTrend()`, a named list of group
+#'   baseline vectors from `base_sigtest_y()`).
+#' @param sample_ids Character vector specifying the column order for the
+#'   combined `Intensity` and `log2R` tables.
+#' @param impute_low_qualities Logical scalar. If `TRUE`, for rows flagged as
+#'   `TRUE` in each group's `rows_b` logical vector, sets `log2R` to
+#'   `replace_lows_by` and `Intensity` to the row-wise mean of `ybars_c`
+#'   across groups (with `NaN` set to `NA_real_`). Default is `FALSE`.
+#' @param replace_lows_by Numeric scalar replacement value assigned to `log2R`
+#'   on flagged `rows_b` rows when `impute_low_qualities = TRUE`. Default is
+#'   `0.0`.
+#' @param max_fold Numeric scalar accepted in the signature (not currently
+#'   referenced inside `impute_baseline_ints()`). Default is `100`.
 #'
-#' @param dfsR List of log2Ratio data frames. Data are grouped according to the
-#'   formulas in \link{prnSig}.
-#' @param dfsI The corresponding intensity data frames.
-#' @param dfR The grand log2Ratio data.
-#' @param dfI The grand intensity data.
-#' @param ys_base The baseline intensities. The length is equal to the number of
-#'   columns in \code{dfR}.
-#' @param sample_ids The sample IDs for joining data at the original order.
-#' @param max_fold The maximum fold change allowed.
-#' @param impute_low_qualities Logical; impute low-quality data entries or not.
-#'   If TRUE, the value of \code{replace_lows_by} will be applied.
-#' @param replace_lows_by A replacement value of log2Ratios at
-#'   \code{impute_low_qualities = TRUE}.
-#' @importFrom magrittr %>%
-impute_baseline_ints <- function (
-    dfsR, dfsI, dfR, dfI, ys_base, sample_ids,impute_low_qualities = FALSE,
-    replace_lows_by = 0.0, max_fold = 100)
-{
+#' @return A named list containing:
+#'   \itemize{
+#'     \item `log2R`: Combined data frame of `log2R` values ordered by
+#'       `sample_ids`, with rows in `rows_a` recomputed as
+#'       `log2(sub_I / rowMeans(sub_I, na.rm = TRUE))` (`NaN` converted to
+#'       `NA_real_`).
+#'     \item `Intensity`: Combined data frame of imputed intensities ordered by
+#'       `sample_ids`.
+#'     \item `rows_a`: Integer vector of row indices where the combined
+#'       logical `rows_a` mask across groups is `TRUE`.
+#'     \item `rows_b`: Integer vector of row indices where the combined
+#'       logical `rows_a` mask is `FALSE` (`which(!rows_a)`).
+#'   }
+#' @noRd
+impute_baseline_ints <- function(
+    dfsR,
+    dfsI,
+    dfR,
+    dfI,
+    ys_base,
+    sample_ids,
+    min_n_per_nested_group = 3L, 
+    impute_low_qualities = FALSE,
+    replace_lows_by = 0.0,
+    max_fold = 100) {
   grps <- names(dfsR)
-
-  if (FALSE) {
-    ymins <- apply(dfI, 1, function (x) {
-      if (all(is.na(x))) return(NA_real_)
-      min(x, na.rm = TRUE)
-    })
-  }
-
-  # Impute intensities
+  
   ans <- mapply(
-    himpute_baseline, 
-    dfRg = dfsR, dfIg = dfsI, g = grps, b = ys_base,
+    himpute_baseline,
+    dfRg = dfsR,
+    dfIg = dfsI,
+    g = grps,
+    b = ys_base,
     MoreArgs = list(
-      dfsR = dfsR, dfsI = dfsI, grps = grps
-    ), SIMPLIFY = FALSE)
-
-  # if is `bad` in one group -> is bad entirely
-  if (impute_low_qualities) {
-    rows_bs <- lapply(ans, `[[`, "rows_b")
-    # OK using the mean of 'ybars_c' means (each used twice)
-    ybars_c <- rowMeans(sapply(ans, `[[`, "ybars_c"), na.rm = TRUE)
+      dfsR = dfsR,
+      dfsI = dfsI,
+      grps = grps, 
+      min_n_per_nested_group = min_n_per_nested_group
+    ),
+    SIMPLIFY = FALSE
+  )
+  
+  if (isTRUE(impute_low_qualities)) {
+    rows_bs <- lapply(ans, function(item) item[["rows_b"]])
+    ybars_mat <- sapply(ans, function(item) item[["ybars_c"]])
+    ybars_c <- rowMeans(ybars_mat, na.rm = TRUE)
+    ybars_c[is.nan(ybars_c)] <- NA_real_
     
     for (i in seq_along(ans)) {
       rows_bi <- which(rows_bs[[i]])
-      ans[[i]]$log2R[rows_bi, ] <- replace_lows_by
-      ans[[i]]$Intensity[rows_bi, ] <- ybars_c[rows_bi]
+      if (length(rows_bi) > 0L) {
+        ans[[i]][["log2R"]][rows_bi, ] <- replace_lows_by
+        ans[[i]][["Intensity"]][rows_bi, ] <- ybars_c[rows_bi]
+      }
     }
-    
-    rm(list = c("rows_bs", "ybars_c", "rows_bi"))
   }
   
-  ## Update intensities
-  dfI <- dplyr::bind_cols(lapply(ans, `[[`, "Intensity"))
-  dfR <- dplyr::bind_cols(lapply(ans, `[[`, "log2R"))
+  imp_list <- lapply(ans, function(item) item[["Intensity"]])
+  ratio_list <- lapply(ans, function(item) item[["log2R"]])
+  
+  dfI <- dplyr::bind_cols(imp_list)
+  dfR <- dplyr::bind_cols(ratio_list)
   
   dfI <- dfI[, sample_ids, drop = FALSE]
   dfR <- dfR[, sample_ids, drop = FALSE]
   
   if (!identical(names(dfR), names(dfI))) {
-    stop("Developer: check mismatched sample IDs.")
+    stop("Developer: check mismatched sample IDs.", call. = FALSE)
   }
   
-  ## Set lower bounds
-  # min_log2_fold <- -log2(max_fold)
-  # dfRg[okc_a, ][dfRg[okc_a, ] < min_log2_fold] <- min_log2_fold
-
-  ## Update log2Ratios: currently relative to rowMeans; no Gaussian fits
-  rows_a <- lapply(ans, `[[`, "rows_a") |>
-    purrr::reduce(`|`)
-  dfR[rows_a, ] <- log2(dfI[rows_a, ] / rowMeans(dfI[rows_a, ], na.rm = TRUE))
-  dfR[rows_a, ] <- lapply(dfR[rows_a, ], function(x) {
-    x[is.nan(x)] <- NA_real_
-    return(x)
-  })
-
-  ## Outputs
-  # dfR need to be recalculated with nested structures
-  list(log2R = dfR, 
-       Intensity = dfI, 
-       rows_a = which(rows_a), 
-       rows_b = which(!rows_a))
+  rows_a_list <- lapply(ans, function(item) item[["rows_a"]])
+  rows_a <- Reduce(`|`, rows_a_list)
+  
+  if (any(rows_a)) {
+    sub_I <- dfI[rows_a, , drop = FALSE]
+    sub_means <- rowMeans(sub_I, na.rm = TRUE)
+    sub_R <- log2(sweep(as.matrix(sub_I), 1L, sub_means, FUN = "/"))
+    sub_R[is.nan(sub_R)] <- NA_real_
+    dfR[rows_a, ] <- sub_R
+  }
+  
+  list(
+    log2R = dfR,
+    Intensity = dfI,
+    rows_a = which(rows_a),
+    rows_b = which(!rows_a)
+  )
 }
 
 
-#' Calculate baseline intensities.
+#' Computes Baseline Intensities and Group-Separated Data Tables
 #'
-#' @param dfR The complete data frame of log2Ratios.
-#' @param dfI The corresponding intensity data frame.
-#' @param ys_base The baseline intensities. The length is equal to the number of
-#'   columns in \code{dfR}.
-#' @param elements The elements of groups in contrast fits.
-#' @param key_col The key column in contrast fits, e.g., column \code{Term}.
-#' @param label_scheme_sub_sub The metadata corresponding \code{dfR}.
-#' @param seed A seed for reproducible random number generations.
-#' @inheritParams prnSig
-#' @importFrom magrittr %>%
-base_sigtest_y <- function(dfR, dfI, elements = NULL, key_col = NULL, 
-                           label_scheme_sub_sub, perc_baseline_intensity = 1E-4, 
-                           abs_baselne_intensity = 1E5, seed = NULL) 
-{
+#' Computes a global minimum baseline intensity threshold (`gl_min`) as the
+#' maximum of the minimum observed intensity in `dfI`, the
+#' `perc_baseline_intensity` quantile of `dfI`, and `abs_baselne_intensity`.
+#' Splits `dfR` and `dfI` by group via `sep_data_by_group()`, estimates a
+#' per-group slope from row variances and group intensity tables via
+#' `find_baseline_slope()` (defaulting to `1.8` on error or `NA`), generates
+#' random draws on the `log10` scale around `log10(gl_min)` via `gen_randoms()`,
+#' transforms them back via `10^base_vals + gl_min`, and caps values exceeding
+#' `10^(log10_gl_min + 0.5)`.
+#'
+#' @param dfR Data frame or matrix of `log2R` values.
+#' @param dfI Data frame or matrix of feature intensities aligned with `dfR`.
+#' @param elements Optional character vector or list of group identifiers passed
+#'   to `sep_data_by_group()`. Default is `NULL`.
+#' @param key_col Optional character scalar naming the grouping column in
+#'   `label_scheme_sub_sub` passed to `sep_data_by_group()`. Default is `NULL`.
+#' @param label_scheme_sub_sub Data frame of sample metadata corresponding to
+#'   `dfR`.
+#' @param perc_baseline_intensity Numeric scalar probability passed to
+#'   `stats::quantile()` on `dfI` when computing `gl_min`. Default is `1e-4`.
+#' @param abs_baselne_intensity Numeric scalar absolute floor included in the
+#'   `max()` calculation for `gl_min` (note the spelling in the parameter name).
+#'   Default is `1e5`.
+#' @param seed Optional integer seed for reproducible random baseline
+#'   generation; when non-null, `.Random.seed` is saved and restored on exit.
+#'   Default is `NULL`.
+#'
+#' @return A named list containing:
+#'   \itemize{
+#'     \item `baseline`: Named list of numeric baseline intensity vectors per
+#'       group after back-transformation (`10^base_vals + gl_min`) and upper
+#'       capping.
+#'     \item `log2R`: List of group-separated `log2R` tables from
+#'       `sep_data_by_group()`.
+#'     \item `Intensity`: List of group-separated intensity tables from
+#'       `sep_data_by_group()`.
+#'   }
+#' @noRd
+base_sigtest_y <- function(
+    dfR,
+    dfI,
+    elements = NULL,
+    key_col = NULL,
+    label_scheme_sub_sub,
+    perc_baseline_intensity = 1e-4,
+    abs_baselne_intensity = 1e5,
+    seed = NULL) {
   sids <- colnames(dfR)
-  rnms <- rownames(dfR)
   
   gl_min <- max(
-    min(dfI, na.rm = TRUE), 
-    quantile(dfI, perc_baseline_intensity, na.rm = TRUE), 
-    abs_baselne_intensity # about 3% quantile
+    min(dfI, na.rm = TRUE),
+    stats::quantile(dfI, perc_baseline_intensity, na.rm = TRUE),
+    abs_baselne_intensity
   )
   log10_gl_min <- log10(gl_min)
   
-  ans <- sep_data_by_group(
-    elements = elements, dfR = dfR, dfI = dfI, sids = sids, 
-    key_col = key_col, label_scheme = label_scheme_sub_sub)
-  dfsR <- lapply(ans, `[[`, "log2R")
-  dfsI <- lapply(ans, `[[`, "Intensity")
-  n_samples <-lengths(dfsR)
-  rm(list = "ans")
+  sep_out <- sep_data_by_group(
+    elements = elements,
+    dfR = dfR,
+    dfI = dfI,
+    sids = sids,
+    key_col = key_col,
+    label_scheme = label_scheme_sub_sub
+  )
+  dfsR <- lapply(sep_out, function(item) item[["log2R"]])
+  dfsI <- lapply(sep_out, function(item) item[["Intensity"]])
+  n_samples <- lengths(dfsR)
   
-  ## (1) Generate random, baseline intensities for each contrast group
-  # var(log10_Int) ~ mean(log10_Int)
-  slopes <- mapply(function(x, y) {
-    slope <- tryCatch(
-      find_baseline_slope(x, y),
-      error = function(e) NA_real_
-    )
-  }, lapply(dfsI, rowVars), dfsI)
+  row_vars_list <- lapply(dfsI, rowVars)
+  slopes <- mapply(
+    function(rv, int_df) {
+      tryCatch(
+        find_baseline_slope(rv, int_df),
+        error = function(e) NA_real_
+      )
+    },
+    row_vars_list,
+    dfsI
+  )
   slopes[is.na(slopes)] <- 1.8
-
-  set.seed(seed)
-  ys_base <- mapply(function (x, y) {
-    gen_randoms(x, mu = log10_gl_min, sigma = y)
-  }, n_samples, slopes, SIMPLIFY = FALSE)
   
-  ys_base <- lapply(ys_base, function (x) 10^x + gl_min)
-  ys_base <- lapply(
-    ys_base, 
-    function (x) 
-      ifelse(x > 10^(log10_gl_min + .5), 
-             10^(log10_gl_min + .3 + rnorm(1, sd = .15)),
-             x))
+  if (!is.null(seed)) {
+    had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+    if (had_seed) {
+      old_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+      on.exit(
+        assign(".Random.seed", old_seed, envir = .GlobalEnv),
+        add = TRUE
+      )
+    } else {
+      on.exit(
+        if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+          rm(".Random.seed", envir = .GlobalEnv)
+        },
+        add = TRUE
+      )
+    }
+    set.seed(seed)
+  }
+  
+  ys_base <- mapply(
+    function(n_samp, sigma_val) {
+      gen_randoms(n_samp, mu = log10_gl_min, sigma = sigma_val)
+    },
+    n_samples,
+    slopes,
+    SIMPLIFY = FALSE
+  )
+  
+  upper_cap <- 10^(log10_gl_min + 0.5)
+  ys_base <- lapply(ys_base, function(base_vals) {
+    scaled_vals <- 10^base_vals + gl_min
+    ifelse(
+      scaled_vals > upper_cap,
+      10^(log10_gl_min + 0.3 + stats::rnorm(1L, sd = 0.15)),
+      scaled_vals
+    )
+  })
   names(ys_base) <- names(dfsI)
-
-  list(baseline = ys_base, log2R = dfsR, Intensity = dfsI)
+  
+  list(
+    baseline = ys_base,
+    log2R = dfsR,
+    Intensity = dfsI
+  )
 }
 
 
-#' Helper: separate data by contrast groups.
-#' 
-#' @param elements Elements of contrasts.
-#' @param dfR Data frame of log2Ratios.
-#' @param dfI Data frame of intensities.
-#' @param sids Sample IDs.
-#' @param sid_col Sample ID column.
-#' @param key_col The name of a key column.
-#' @param label_scheme Metadata.
-sep_data_by_group <- function (
-    elements, dfR = NULL, dfI = NULL, sids, key_col, label_scheme, 
-    sid_col = "Sample_ID")
-{
-  ans <- lapply(elements, function (x) {
+#' Separates Ratio and Intensity Tables by Contrast Group Elements
+#'
+#' Subsets sample IDs from `label_scheme` for each group element in
+#' `elements`, matches them against `sids`, and extracts corresponding columns
+#' from `dfR` and `dfI` while preserving matrix/data-frame dimensions.
+#'
+#' @param elements Character vector of contrast group element names.
+#' @param dfR Optional data frame or matrix of log2 ratios. Default is `NULL`.
+#' @param dfI Optional data frame or matrix of feature intensities. Default is
+#'   `NULL`.
+#' @param sids Character vector of sample IDs aligned with columns of `dfR` and
+#'   `dfI`.
+#' @param key_col Character scalar naming the group column in `label_scheme`.
+#' @param label_scheme Data frame containing sample metadata and group labels.
+#' @param sid_col Character scalar naming the sample ID column in
+#'   `label_scheme`. Default is `"Sample_ID"`.
+#'
+#' @return A named list of length `length(elements)`, where each element is a
+#'   list with components `log2R` and `Intensity` (or `NULL` when the
+#'   corresponding input is `NULL`).
+#' @noRd
+sep_data_by_group <- function(
+    elements,
+    dfR = NULL,
+    dfI = NULL,
+    sids,
+    key_col,
+    label_scheme,
+    sid_col = "Sample_ID") {
+  if (!length(elements) || is.null(elements)) {
+    return(list())
+  }
+  
+  elem_vec <- as.character(elements)
+  
+  ans <- lapply(elem_vec, function(grp_elem) {
     sids_sub <- label_scheme |>
-      dplyr::filter(.data[[key_col]] %in% x) |>
-      dplyr::pull(sid_col)
+      dplyr::filter(.data[[key_col]] %in% grp_elem) |>
+      dplyr::pull(.data[[sid_col]])
     
     oks <- sids %in% sids_sub
     
-    if (is.null(dfR)) {
-      dfR_sub <- NULL
+    dfR_sub <- if (is.null(dfR)) {
+      NULL
     } else {
-      dfR_sub <- dfR[, oks, drop = FALSE]
+      dfR[, oks, drop = FALSE]
     }
     
-    if (is.null(dfI)) {
-      dfI_sub <- NULL
+    dfI_sub <- if (is.null(dfI)) {
+      NULL
     } else {
-      dfI_sub <- dfI[, oks, drop = FALSE]
+      dfI[, oks, drop = FALSE]
     }
-
+    
     list(log2R = dfR_sub, Intensity = dfI_sub)
   })
   
-  names(ans) <- elements
-  
+  names(ans) <- elem_vec
   ans
 }
 
 
-#' Count the number of non-NA values under each contrast group.
-#' 
-#' @param dfR Data frame of log2Ratios.
-#' @param dfI Data frame of intensities.
-#' @param col_group Character string to a column key in \code{expt_smry.xlsx}.
-#'  Samples corresponding to non-empty entries under \code{col_group} will be
-#'  used for sample grouping in the indicated analysis. At the NULL default, the
-#'  column key \code{Group} will be used. No data annotation by groups will be
-#'  performed if the fields under the indicated group column is empty.
-#' @param key_col The name of a key column.
-#' @param label_scheme_sub Metadata.
-count_non_na <- function (dfR = NULL, dfI = NULL, label_scheme_sub = NULL, 
-                          col_group = "Group")
-{
-  mts   <- match(colnames(dfR), label_scheme_sub[["Sample_ID"]])
-  grps  <- label_scheme_sub[[col_group]][mts]
+#' Counts Non-Missing Values per Sample Group
+#'
+#' Maps sample columns to group labels via `label_scheme_sub`, splits ratio and
+#' intensity tables by unique group using [sep_data_by_group()], counts
+#' non-`NA` entries per feature in each group, and attaches grouping metadata
+#' as attributes.
+#'
+#' @param dfR Optional data frame or matrix of log2 ratios. Default is `NULL`.
+#' @param dfI Optional data frame or matrix of feature intensities used for
+#'   counting non-missing values. Default is `NULL`.
+#' @param label_scheme_sub Data frame containing sample metadata, including
+#'   `Sample_ID` and `col_group`. Default is `NULL`.
+#' @param col_group Character scalar naming the grouping column in
+#'   `label_scheme_sub`. Default is `"Group"`.
+#'
+#' @return A numeric matrix of non-`NA` counts per group (rows as features,
+#'   columns as unique groups in `ugrps`), with `grps`, `ugrps`, `sids`,
+#'   `dfsR`, and `dfsI` attached as attributes.
+#' @noRd
+count_non_na <- function(
+    dfR = NULL,
+    dfI = NULL,
+    label_scheme_sub = NULL,
+    col_group = "Group") {
+  ref_tbl <- if (!is.null(dfI)) dfI else dfR
+  mat_cols <- colnames(ref_tbl)
+  sids <- label_scheme_sub[["Sample_ID"]]
+  
+  mts <- match(mat_cols, sids)
+  grps <- label_scheme_sub[[col_group]][mts]
   ugrps <- unique(grps)
   ugrps <- ugrps[!is.na(ugrps)]
-  sids  <- label_scheme_sub[["Sample_ID"]]
   
-  ans <- sep_data_by_group(
-    elements = ugrps, 
-    dfR = dfR, 
-    dfI = dfI, 
-    sids = sids, 
-    key_col = col_group, 
-    label_scheme = label_scheme_sub)
+  sep_out <- sep_data_by_group(
+    elements = ugrps,
+    dfR = dfR,
+    dfI = dfI,
+    sids = mat_cols,
+    key_col = col_group,
+    label_scheme = label_scheme_sub
+  )
   
-  dfsR <- lapply(ans, `[[`, "log2R")
-  dfsI <- lapply(ans, `[[`, "Intensity")
+  dfsR <- lapply(sep_out, function(item) item[["log2R"]])
+  dfsI <- lapply(sep_out, function(item) item[["Intensity"]])
   
-  dfN  <- do.call(cbind, lapply(dfsI, function (x) rowSums(!is.na(x))))
+  count_sources <- if (!is.null(dfI)) dfsI else dfsR
+  dfN <- if (length(count_sources) > 0L) {
+    count_cols <- lapply(count_sources, function(grp_mat) {
+      rowSums(!is.na(grp_mat))
+    })
+    out_mat <- do.call(cbind, count_cols)
+    colnames(out_mat) <- ugrps
+    out_mat
+  } else {
+    n_rows <- if (!is.null(ref_tbl)) nrow(ref_tbl) else 0L
+    matrix(numeric(0L), nrow = n_rows, ncol = 0L)
+  }
   
-  attr(dfN, "grps")  <- grps
+  attr(dfN, "grps") <- grps
   attr(dfN, "ugrps") <- ugrps
-  attr(dfN, "sids")  <- sids
-  attr(dfN, "dfsR")  <- dfsR
-  attr(dfN, "dfsI")  <- dfsI
+  attr(dfN, "sids") <- sids
+  attr(dfN, "dfsR") <- dfsR
+  attr(dfN, "dfsI") <- dfsI
   
   dfN
 }
 
 
-#' Makes \code{dfN} matrix.
-#' 
-#' Count the number of measures under each sample group.
-#' 
-#' @param dat_dir The current working directory.
-#' @param col_group The column key in metadata linked to the information of
-#'   sample groups.
-make_dfn <- function (dat_dir = NULL, col_group = "Group", ...)
-{
+#' Builds a Group-Level Non-Missing Count Matrix for Trend Analysis
+#'
+#' Resolves the feature identifier column (`"prot_acc"` or `"gene"`), loads
+#' primary trend data and sample group metadata, prepares log2-ratio and
+#' intensity matrices via [prepDM()], and computes per-group non-missing counts
+#' via [count_non_na()].
+#'
+#' @param dat_dir Optional character scalar giving the analysis directory path.
+#'   Defaults to `get_gl_dat_dir()` when `NULL`.
+#' @param col_group Character scalar naming the group column in the sample
+#'   metadata. Default is `"Group"`.
+#' @param ... Additional arguments passed to downstream helpers.
+#'
+#' @return A numeric matrix of non-`NA` counts per sample group as returned by
+#'   [count_non_na()], with grouping attributes attached.
+#' @noRd
+make_dfn <- function(dat_dir = NULL, col_group = "Group", ...) {
   anal_type <- "Trend"
   scale_log2r <- TRUE
   impute_na <- FALSE
   
-  if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
-  
-  id <- tryCatch(match_call_arg("normPSM", "group_pep_by"), 
-                 error = function(e) NA)
-  
-  if (is.na(id)) {
-    id <- tryCatch(
-      match_call_arg("makeProtDIANN", "group_pep_by"), 
-      error = function(e) NA)
+  if (is.null(dat_dir)) {
+    dat_dir <- get_gl_dat_dir()
   }
   
-  if (is.na(id)) {
+  id <- tryCatch(
+    match_call_arg("normPSM", "group_pep_by"),
+    error = function(e) NA_character_
+  )
+  
+  if (length(id) != 1L || is.na(id)) {
+    id <- tryCatch(
+      match_call_arg("makeProtDIANN", "group_pep_by"),
+      error = function(e) NA_character_
+    )
+  }
+  
+  if (length(id) != 1L || is.na(id)) {
     id <- "gene"
   }
   
-  if (length(id) != 1L || !id %in% c("prot_acc", "gene")) {
-    stop("Value of 'id' need to be one of 'prot_acc', 'gene'.")
+  if (!identical(length(id), 1L) || !(id %in% c("prot_acc", "gene"))) {
+    stop("Value of 'id' needs to be one of 'prot_acc' or 'gene'.", call. = FALSE)
   }
   
-  df <- find_pri_df(dat_dir = dat_dir, anal_type = anal_type, 
-                    id = id, impute_na = impute_na)
+  df <- find_pri_df(
+    dat_dir = dat_dir,
+    anal_type = anal_type,
+    id = id,
+    impute_na = impute_na
+  )
   
   label_scheme_sub <- load_ls_group(dat_dir)
   
   tempdata <- df |>
-    # filters_in_call(!!!filter_dots) |>
-    # arrangers_in_call(!!!arrange_dots) |>
-    prepDM(dat_dir = dat_dir, id = id, scale_log2r = scale_log2r, 
-           sub_grp = label_scheme_sub[["Sample_ID"]], anal_type = "Trend", 
-           rm_allna = TRUE)
+    prepDM(
+      dat_dir = dat_dir,
+      id = id,
+      scale_log2r = scale_log2r,
+      sub_grp = label_scheme_sub[["Sample_ID"]],
+      anal_type = anal_type,
+      rm_allna = TRUE,
+      ...
+    )
+  
   dfR <- tempdata[["log2R"]]
   dfI <- tempdata[["Intensity"]]
-  rm(list = "tempdata")
   
-  dfN <- count_non_na(
-    dfR = dfR, dfI = dfI, 
-    label_scheme_sub = label_scheme_sub, 
-    col_group = col_group)
+  count_non_na(
+    dfR = dfR,
+    dfI = dfI,
+    label_scheme_sub = label_scheme_sub,
+    col_group = col_group
+  )
 }
 
 
-#' Helper of \link{base_sigtest_y}.
+#' Estimates the Log10 Variance-to-Intensity Slope for Baseline Imputation
 #'
-#' Finds the slope for the imputation of baseline intensities.
+#' Computes the linear regression slope of `log10` variance (`x`) on `log10`
+#' mean intensity (`y`) across features whose mean log10 intensity meets or
+#' exceeds `log10(abs_baselne_intensity)`.
 #'
-#' @param x A vector of row variances of intensities from each entry, e.g.,
-#'   protein.
-#' @param y A data frame of intensities. Each column correspondes to a sample.
+#' @param x Numeric vector of within-group intensity variances per feature.
+#' @param y Data frame or numeric matrix of intensities with samples in columns
+#'   and features in rows aligned with `x`.
+#' @param abs_baselne_intensity Numeric scalar minimum intensity threshold on
+#'   the original intensity scale. Default is `1e5`.
 #' @inheritParams prnSig
-find_baseline_slope <- function (x, y, abs_baselne_intensity = 1E5)
-{
-  lx <- log10(x)
-  ly <- log10(y)
-  oks <- !(is.na(lx) | is.infinite(lx))
-  lx <- lx[oks]
-  ly <- ly[oks, ]
-  ybar <- rowMeans(ly, na.rm = TRUE)
-  oks2 <- ybar >= log10(abs_baselne_intensity)
-  lx <- lx[oks2]
-  ybar <- ybar[oks2]
-  
-  if (FALSE) {
-    ggplot(data.frame(x = lx, y = ybar), aes(x = x, y = y)) + 
-      geom_point(size = .1) + 
-      geom_smooth(method = "lm", se = FALSE, color = "#feb24c") +
-      scale_y_continuous(limits = c(5, 10)) +
-      scale_x_continuous(limits = c(6, 18)) +
-      annotate("text", 
-               x = Inf, y = -Inf, 
-               label = paste0("rho == ", round(cor(lx, ybar, use = "complete.obs"), 3)),
-               parse = TRUE, 
-               hjust = 1.1, vjust = -0.5) +
-      labs(title = NULL, 
-           x = expression("Within-group mean intensity ("*log[10]*")"), 
-           y = expression("Within-group variance ("*log[10]*")"), ) +
-      theme_bw()
-    
-    ggsave(file.path(dat_dir, "var_to_ybar.png"), width = 4, height = 4)
-  }
-  
-  coef(lm(lx ~ ybar))[[2]]
-}
-
-
-#' Generate random intensity values.
 #'
-#' @param n The number of random values.
-#' @param mu The mean (log10_baseline intensity).
-#' @param sigma The standard deviation (slope of log10_variance versus
-#'   log10_intensity).
-#' @param seed A seed for reproducible random number generations.
-#' @importFrom magrittr %>%
-gen_randoms <- function (n = 3L, mu = 5.0, sigma = 1.8, seed = NULL)
-{
-  if (!is.null(seed)) set.seed(seed)
-  
-  x  <- NULL
-  nx <- length(x)
-  
-  while(nx < n) {
-    x <- c(x, rnorm(n - nx, mean = mu, sd = sigma))
-    x <- x[abs(x - mu) <= 2 * sigma]
-    nx <- length(x)
+#' @return Numeric scalar slope estimate from [stats::lm()], or `NA_real_` if
+#'   insufficient valid observations exist to fit the slope.
+#' @noRd
+find_baseline_slope <- function(x, y, abs_baselne_intensity = 1e5) {
+  if (is.null(x) || is.null(y) || length(x) == 0L) {
+    return(NA_real_)
   }
   
-  x
+  y_mat <- as.matrix(y)
+  if (length(x) != nrow(y_mat)) {
+    stop(
+      "Length of 'x' must match the number of rows in 'y'.",
+      call. = FALSE
+    )
+  }
+  
+  lx <- suppressWarnings(log10(as.numeric(x)))
+  ly <- suppressWarnings(log10(y_mat))
+  
+  valid_lx <- is.finite(lx)
+  if (!any(valid_lx)) {
+    return(NA_real_)
+  }
+  
+  lx <- lx[valid_lx]
+  ly <- ly[valid_lx, , drop = FALSE]
+  
+  ybar <- rowMeans(ly, na.rm = TRUE)
+  ybar[is.nan(ybar)] <- NA_real_
+  
+  thresh_log10 <- log10(abs_baselne_intensity)
+  keep_rows <- is.finite(ybar) & (ybar >= thresh_log10) & is.finite(lx)
+  
+  if (sum(keep_rows) < 2L) {
+    return(NA_real_)
+  }
+  
+  lx_sub <- lx[keep_rows]
+  ybar_sub <- ybar[keep_rows]
+  
+  if (stats::var(ybar_sub) == 0) {
+    return(NA_real_)
+  }
+  
+  fit <- stats::lm(lx_sub ~ ybar_sub)
+  unname(stats::coef(fit)[["ybar_sub"]])
 }
 
 
-#' Significance tests of peptide/protein log2FC
-#' 
-#' \code{pepSig} performs significance tests against peptide log2FC. 
+#' Generates Truncated Normal Random Values Around a Baseline Mean
+#'
+#' Draws random values from `stats::rnorm(mean = mu, sd = sigma)` and retains
+#' values within two standard deviations of `mu` until `n` values are collected.
+#'
+#' @param n Integer scalar number of random values to generate. Default is `3L`.
+#' @param mu Numeric scalar center of the distribution (typically log10
+#'   baseline intensity). Default is `5.0`.
+#' @param sigma Numeric scalar spread parameter (typically the log10
+#'   variance-to-intensity slope). Default is `1.8`.
+#' @param seed Optional integer seed for reproducible random number
+#'   generation. Default is `NULL`.
+#'
+#' @return Numeric vector of length `n` containing accepted draws within two
+#'   standard deviations of `mu`.
+#' @noRd
+gen_randoms <- function(n = 3L, mu = 5.0, sigma = 1.8, seed = NULL) {
+  if (!is.numeric(n) || length(n) != 1L || is.na(n) || n < 0) {
+    stop("'n' must be a single non-negative numeric value.", call. = FALSE)
+  }
+  n <- as.integer(n)
+  if (n == 0L) {
+    return(numeric(0L))
+  }
+  
+  if (!is.numeric(mu) || length(mu) != 1L || !is.finite(mu)) {
+    stop("'mu' must be a single finite numeric value.", call. = FALSE)
+  }
+  
+  if (!is.numeric(sigma) || length(sigma) != 1L || !is.finite(sigma) || sigma <= 0) {
+    stop("'sigma' must be a single positive finite numeric value.", call. = FALSE)
+  }
+  
+  if (!is.null(seed)) {
+    had_seed <- exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+    if (had_seed) {
+      old_seed <- get(".Random.seed", envir = .GlobalEnv, inherits = FALSE)
+      on.exit(
+        assign(".Random.seed", old_seed, envir = .GlobalEnv),
+        add = TRUE
+      )
+    } else {
+      on.exit(
+        if (exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) {
+          rm(".Random.seed", envir = .GlobalEnv)
+        },
+        add = TRUE
+      )
+    }
+    set.seed(seed)
+  }
+  
+  accepted <- numeric(0L)
+  bound <- 2 * sigma
+  
+  while (length(accepted) < n) {
+    needed <- n - length(accepted)
+    draws <- stats::rnorm(needed, mean = mu, sd = sigma)
+    kept <- draws[abs(draws - mu) <= bound]
+    accepted <- c(accepted, kept)
+  }
+  
+  accepted[seq_len(n)]
+}
+
+
+#' Significance Tests of Peptide or Protein Log2 Fold Changes
+#'
+#' `pepSig` performs significance tests against peptide log2 fold changes.
 #'
 #' @rdname prnSig
-#' 
 #' @import purrr
 #' @export
-pepSig <- function (dat_dir = NULL, scale_log2r = TRUE, impute_na = FALSE, 
-                    impute_group_na = TRUE, perc_baseline_intensity = 1E-4, 
-                    abs_baselne_intensity = 1E5, 
-                    complete_cases = FALSE, rm_allna = FALSE, 
-                    method = c("limma", "lm"), flatten = TRUE, 
-                    padj_method = "BH", method_replace_na = c("none", "min"), 
-                    var_cutoff = 1E-3, pval_cutoff = 1.00, logFC_cutoff = log2(1), 
-                    df = NULL, filepath = NULL, filename = NULL, ...) 
-{
-  on.exit({
-    dots <- rlang::enexprs(...)
-    mget(names(formals()), envir = rlang::current_env(), inherits = FALSE) |>
-      c(dots) |>
-      save_call("pepSig")
-  }, add = TRUE)
+pepSig <- function(
+    dat_dir = NULL,
+    scale_log2r = TRUE,
+    impute_na = FALSE,
+    impute_group_na = TRUE,
+    perc_baseline_intensity = 1e-4,
+    abs_baselne_intensity = 1e5,
+    complete_cases = FALSE,
+    rm_allna = FALSE,
+    flatten = FALSE,
+    min_n_per_nested_group = 3L, 
+    var_cutoff = 1e-3,
+    pval_cutoff = 1.00,
+    logFC_cutoff = log2(1),
+    df = NULL,
+    filepath = NULL,
+    filename = NULL,
+    ...) {
+  on.exit(
+    {
+      dots_exprs <- rlang::enexprs(...)
+      formal_vals <- mget(
+        names(formals()),
+        envir = rlang::current_env(),
+        inherits = FALSE
+      )
+      c(formal_vals, dots_exprs) |>
+        save_call("pepSig")
+    },
+    add = TRUE
+  )
   
-  if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
-  if (is.null(filepath)) filepath <- file.path(dat_dir, "Peptide", "Model")
+  if (is.null(dat_dir)) {
+    dat_dir <- get_gl_dat_dir()
+  }
+  
+  if (is.null(filepath)) {
+    filepath <- file.path(dat_dir, "Peptide", "Model")
+  }
   
   check_dots(c("id", "anal_type", "df2"), ...)
   
   id <- tryCatch(
-    match_call_arg("normPSM", "group_psm_by"), error = function(e) "pep_seq_mod")
-  stopifnot(id %in% c("pep_seq", "pep_seq_mod"), length(id) == 1L)
+    match_call_arg("normPSM", "group_psm_by"),
+    error = function(e) "pep_seq_mod"
+  )
+  
+  if (!identical(length(id), 1L) || !(id %in% c("pep_seq", "pep_seq_mod"))) {
+    stop(
+      "'id' must be a single value of 'pep_seq' or 'pep_seq_mod'.",
+      call. = FALSE
+    )
+  }
   
   scale_log2r <- match_logi_gv("scale_log2r", scale_log2r)
   
-  # force(method); force(method_replace_na); force(padj_method);
-  # force(df); force(filepath); force(filename); 
+  dir.create(
+    file.path(filepath, "log"),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
   
-  ## Argument with multi-options -> non-NULL default, (quotation marks or not)
-  method <- match.arg(method)
-
-  if (length(method) != 1L) {
-    stop("The length of 'method' need to be one.")
-  }
-  
-  if (method %in% c("lmer", "lme", "lm")) {
-    stop("Method depreciated: '", method, "'.")
-  }
-  
-  # replace NA other than mice imputation
-  # (only for sigTest)
-  method_replace_na <- match.arg(method_replace_na)
-  stopifnot(method_replace_na %in% c("none", "min"), 
-            length(method_replace_na) == 1L)
-
-  ## Argument with single, non-NULL option (with or without quotation mark)
-  dir.create(file.path(filepath, "log"), recursive = TRUE, showWarnings = FALSE)
-
   reload_expts()
   
-  if ((!impute_na) && (method != "limma")) {
-    impute_na <- TRUE
-    warning("Coerce 'impute_na = ", impute_na, "' at method = ", method)
+  logical_flags <- list(scale_log2r, impute_na, complete_cases, rm_allna)
+  if (!all(vapply(logical_flags, rlang::is_logical, logical(1L)))) {
+    stop(
+      "'scale_log2r', 'impute_na', 'complete_cases', and 'rm_allna' must be logical.",
+      call. = FALSE
+    )
   }
   
-  stopifnot(vapply(c(scale_log2r, impute_na, complete_cases, rm_allna), 
-                   rlang::is_logical, logical(1L)))
-  stopifnot(vapply(c(var_cutoff, pval_cutoff, logFC_cutoff), 
-                   is.numeric, logical(1L)))
+  numeric_cutoffs <- list(var_cutoff, pval_cutoff, logFC_cutoff)
+  if (!all(vapply(numeric_cutoffs, is.numeric, logical(1L)))) {
+    stop(
+      "'var_cutoff', 'pval_cutoff', and 'logFC_cutoff' must be numeric.",
+      call. = FALSE
+    )
+  }
   
-  info_anal(df = df, 
-            df2 = NULL, 
-            id = id, 
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na, 
-            impute_group_na = impute_group_na, 
-            method_replace_na = method_replace_na, 
-            filepath = filepath, 
-            filename = filename, 
-            anal_type = "Model")(
-              method = method, 
-              flatten = flatten, 
-              padj_method = padj_method, 
-              var_cutoff = var_cutoff, 
-              pval_cutoff = pval_cutoff, 
-              logFC_cutoff = logFC_cutoff, 
-              perc_baseline_intensity = perc_baseline_intensity, 
-              abs_baselne_intensity = abs_baselne_intensity, 
-              rm_allna = rm_allna, 
-              ...)
+  runner <- info_anal(
+    df = df,
+    df2 = NULL,
+    id = id,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = FALSE,
+    impute_group_na = impute_group_na,
+    method_replace_na = "none",
+    filepath = filepath,
+    filename = filename,
+    anal_type = "Model"
+  )
+  
+  runner(
+    method = "limma",
+    flatten = flatten,
+    min_n_per_nested_group = min_n_per_nested_group, 
+    padj_method = "BH",
+    var_cutoff = var_cutoff,
+    pval_cutoff = pval_cutoff,
+    logFC_cutoff = logFC_cutoff,
+    perc_baseline_intensity = perc_baseline_intensity,
+    abs_baselne_intensity = abs_baselne_intensity,
+    rm_allna = rm_allna,
+    ...
+  )
 }
 
 
-#'Significance tests of peptide/protein log2FC.
+#' Significance Tests of Peptide or Protein Log2 Fold Changes
 #'
-#'\code{prnSig} performs significance tests against protein log2FC.
+#' `prnSig` performs significance tests against protein log2 fold changes.
 #'
-#'In general, special characters of \code{+} or \code{-} should be avoided from
-#'contrast terms. Occasionally, such as in biological studies, it may be
-#'convenient to use \code{A+B} to denote a condition of combined treatment of
-#'\code{A} and \code{B} . In the case, one can put the term(s) containing
-#'\code{+} or \code{-} into a pair of pointy brackets. The syntax in the
-#'following hypothetical example will compare the effects of \code{A}, \code{B},
-#'\code{A+B} and the average of \code{A} and \code{B} to control \code{C}:
+#' In general, special characters such as `+` or `-` should be avoided in
+#' contrast terms. Occasionally, such as in biological studies, it may be
+#' convenient to use `A+B` to denote a combined treatment of `A` and `B`. In
+#' that case, put term(s) containing `+` or `-` inside pointy brackets. The
+#' syntax in the following hypothetical example compares the effects of `A`,
+#' `B`, `A+B`, and the average of `A` and `B` against control `C`:
 #'
-#'\code{prnSig(fml = ~ Term["A - C", "B - C", "<A + B> - C", "(A + B)/2 - C"])}
+#' `prnSig(fml = ~ Term["A - C", "B - C", "<A + B> - C", "(A + B)/2 - C"])`
 #'
-#'Note that \code{<A + B>} stands for one sample and \code{(A + B)} has two
-#'samples in it.
+#' Note that `<A + B>` stands for a single combined condition whereas `(A + B)`
+#' combines two terms.
 #'
-#'@inheritParams prnHist
-#'@inheritParams prnHM
-#'@inheritParams normPSM
-#'@param filename A file name to output results. The default is
-#'  \code{Peptide_pVals.txt} for peptides and \code{Protein_pVals} for proteins.
-#'@param method Character string; the method of linear modeling. The default is
-#'  \code{limma}. At \code{method = lm}, the \code{lm()} in base R will be used
-#'  for models without random effects and the \code{\link[lmerTest]{lmer}} will
-#'  be used for models with random effects.
-#'@param impute_group_na Logical; if TRUE, impute (intensity) values that are
-#'  exclusively NA under a sample group. The sample grouping is defined under
-#'  \code{label_scheme}.
-#'@param perc_baseline_intensity An estimated percentage of baseline intensity
-#'  in relative to the measured intensities. The setting will be modified to an
-#'  absolute value in a later version.
-#'@param abs_baselne_intensity The absolute level of intensity for uses at
-#'  \code{impute_group_na = TRUE}.
-#'@param padj_method Character string; the method of multiple-test corrections
-#'  for uses with \link[stats]{p.adjust}. The default is "BH". See
-#'  ?p.adjust.methods for additional choices.
-#'@param var_cutoff Numeric; the cut-off in the variances of \code{log2FC}.
-#'  Entries with variances smaller than the threshold will be excluded from
-#'  linear modeling. The default is 1E-3.
-#'@param pval_cutoff Numeric; the cut-off in significance \code{pVal}. Entries
-#'  with \code{pVals} smaller than the threshold will be excluded from multiple
-#'  test corrections. The default is at \code{1} to include all entries.
-#'@param logFC_cutoff Numeric; the cut-off in \code{log2FC}. Entries with
-#'  absolute \code{log2FC} smaller than the threshold will be removed from
-#'  multiple test corrections. The default is at \code{log2(1)} to include all
-#'  entries.
-#'@param flatten Logical; flatten nested formula or not.
-#'@param method_replace_na The method to replace NA values by rows. The default
-#'  is \code{none} by doing nothing. At \code{method_replace_na = min}, the row
-#'  minimums will be used. The argument is only a device to assess \code{pVals},
-#'  e.g., by handling the circumstance of all NA values under one group and
-#'  non-trivial values under another. The setting of \code{min} might be useful
-#'  at the experimenters' discretion of ascribing \code{NA} values to the lack
-#'  of signals. The argument has no effects with \code{impute_na = TRUE}.
-#'@param ... User-defined formulas for linear modeling. The syntax starts with a
-#'  tilde, followed by the name of an available column key in
-#'  \code{expt_smry.xlsx} and square brackets. The contrast groups are then
-#'  quoted with one to multiple contrast groups separated by commas. The
-#'   default column key is \code{Term} in \code{expt_smry.xlsx}: \cr \code{~
-#'   Term["A - C", "B - C"]}. \cr \cr Additive random effects are indicated by
-#'  \code{+ (1|col_key_1) + (1|col_key_2)}... Currently only a syntax of single
-#'   contrast are supported for uses with random effects: \cr \code{~ Term["A -
-#'   C"] + (1|col_key_1) + (1|col_key_2)} \cr \cr \code{filter_}: Logical
-#'  expression(s) for the row filtration against data in a primary file of
-#'  \code{Peptide[_impNA].txt} or \code{Protein[_impNA].txt}. See also
-#'  \code{\link{normPSM}} for the format of \code{filter_} statements.
-#'@return The primary output is \code{.../Peptide/Model/Peptide_pVals.txt} for
-#'  peptide data or \code{.../Protein/Model/Protein_pVals.txt} for protein data.
-#'  At \code{impute_na = TRUE}, the corresponding outputs are
-#'  \code{Peptide_impNA_pvals.txt} or \code{Protein_impNA_pvals.txt}.
+#' @inheritParams prnHist
+#' @inheritParams prnHM
+#' @inheritParams normPSM
+#' @param filename File name for saving results. Defaults to `Peptide_pVals.txt`
+#'   for peptides and `Protein_pVals.txt` for proteins.
+#' @param impute_na Depreciated. Logical; if TRUE, data with the imputation of
+#'   missing values will be used. The default is FALSE.
+#' @param impute_group_na Logical; if `TRUE`, impute intensity values that are
+#'   exclusively `NA` within a sample group defined in `label_scheme`.
+#' @param perc_baseline_intensity Estimated percentage of baseline intensity
+#'   relative to measured intensities.
+#' @param abs_baselne_intensity Absolute intensity floor used when
+#'   `impute_group_na = TRUE`.
+#' @param var_cutoff Numeric variance cutoff on `log2FC`. Entries with variances
+#'   smaller than this threshold are excluded from linear modeling. Default is
+#'   `1e-3`.
+#' @param pval_cutoff Numeric raw p-value cutoff (`pVal`). Entries with p-values
+#'   exceeding this threshold are excluded from multiple-testing correction.
+#'   Default is `1.00`.
+#' @param logFC_cutoff Numeric fold-change cutoff on `log2FC`. Entries with
+#'   absolute `log2FC` smaller than this threshold are excluded from
+#'   multiple-testing correction. Default is `log2(1)`.
+#' @param flatten Logical; whether to flatten nested contrast formulas. When
+#'   `flatten = TRUE`, the sample scope is flattened across all contrasts under a
+#'   `Term`, which changes how missing values are handled.
+#' @param min_n_per_nested_group Minimum number of non-missing (`non-NA`)
+#'   observations required within a scope to qualify information borrowing.
+#' @param ... User-defined formulas for linear modeling (`~ Term["A - C", "B -
+#'   C"]`), optional additive random effects (`+ (1|col_key_1) +
+#'   (1|col_key_2)`), and `filter_` or `arrange_` expressions.
 #'
-#'@example inst/extdata/examples/prnSig_.R
-#'@seealso \emph{Metadata} \cr \code{\link{load_expts}} for metadata preparation
-#'  and a reduced working example in data normalization \cr
+#' @return The primary output is `.../Peptide/Model/Peptide_pVals.txt` for
+#'   peptide data or `.../Protein/Model/Protein_pVals.txt` for protein data.
+#'   When `impute_na = TRUE`, outputs are written to `Peptide_impNA_pvals.txt`
+#'   or `Protein_impNA_pvals.txt`.
 #'
-#'  \emph{Data normalization} \cr \code{\link{normPSM}} for extended examples in
-#'  PSM data normalization \cr \code{\link{PSM2Pep}} for extended examples in
-#'  PSM to peptide summarization \cr \code{\link{mergePep}} for extended
-#'  examples in peptide data merging \cr \code{\link{standPep}} for extended
-#'  examples in peptide data normalization \cr \code{\link{Pep2Prn}} for
-#'  extended examples in peptide to protein summarization \cr
-#'  \code{\link{standPrn}} for extended examples in protein data normalization.
-#'  \cr \code{\link{purgePSM}} and \code{\link{purgePep}} for extended examples
-#'  in data purging \cr \code{\link{pepHist}} and \code{\link{prnHist}} for
-#'  extended examples in histogram visualization. \cr \code{\link{extract_raws}}
-#'  and \code{\link{extract_psm_raws}} for extracting MS file names \cr
+#' @example inst/extdata/examples/prnSig_.R
+#' @seealso
+#' *Metadata* \cr
+#' [load_expts()] for metadata preparation and a reduced working example in data
+#' normalization \cr
 #'
-#'  \emph{Variable arguments of `filter_...`} \cr \code{\link{contain_str}},
-#'  \code{\link{contain_chars_in}}, \code{\link{not_contain_str}},
-#'  \code{\link{not_contain_chars_in}}, \code{\link{start_with_str}},
-#'  \code{\link{end_with_str}}, \code{\link{start_with_chars_in}} and
-#'  \code{\link{ends_with_chars_in}} for data subsetting by character strings
-#'  \cr
+#' *Data normalization* \cr
+#' [normPSM()] for extended examples in PSM data normalization \cr [PSM2Pep()]
+#' for extended examples in PSM to peptide summarization \cr [mergePep()] for
+#' extended examples in peptide data merging \cr [standPep()] for extended
+#' examples in peptide data normalization \cr [Pep2Prn()] for extended examples
+#' in peptide to protein summarization \cr [standPrn()] for extended examples in
+#' protein data normalization \cr [purgePSM()] and [purgePep()] for extended
+#' examples in data purging \cr [pepHist()] and [prnHist()] for extended
+#' examples in histogram visualization \cr [extract_raws()] and
+#' [extract_psm_raws()] for extracting MS file names \cr
 #'
-#'  \emph{Missing values} \cr \code{\link{pepImp}} and \code{\link{prnImp}} for
-#'  missing value imputation \cr
+#' *Variable arguments of `filter_...`* \cr
+#' [contain_str()], [contain_chars_in()], [not_contain_str()],
+#' [not_contain_chars_in()], [start_with_str()], [end_with_str()],
+#' [start_with_chars_in()], and [ends_with_chars_in()] for data subsetting by
+#' character strings \cr
 #'
-#'  \emph{Informatics} \cr \code{\link{pepSig}} and \code{\link{prnSig}} for
-#'  significance tests \cr \code{\link{pepVol}} and \code{\link{prnVol}} for
-#'  volcano plot visualization \cr \code{\link{prnGSPA}} for gene set enrichment
-#'  analysis by protein significance pVals \cr \code{\link{gspaMap}} for mapping
-#'  GSPA to volcano plot visualization \cr \code{\link{prnGSPAHM}} for heat map
-#'  and network visualization of GSPA results \cr \code{\link{prnGSVA}} for gene
-#'  set variance analysis \cr \code{\link{prnGSEA}} for data preparation for
-#'  online GSEA. \cr \code{\link{pepMDS}} and \code{\link{prnMDS}} for MDS
-#'  visualization \cr \code{\link{pepPCA}} and \code{\link{prnPCA}} for PCA
-#'  visualization \cr \code{\link{pepLDA}} and \code{\link{prnLDA}} for LDA
-#'  visualization \cr \code{\link{pepHM}} and \code{\link{prnHM}} for heat map
-#'  visualization \cr \code{\link{pepCorr_logFC}}, \code{\link{prnCorr_logFC}},
-#'  \code{\link{pepCorr_logInt}} and \code{\link{prnCorr_logInt}}  for
-#'  correlation plots \cr \code{\link{anal_prnTrend}} and
-#'  \code{\link{plot_prnTrend}} for trend analysis and visualization \cr
-#'  \code{\link{anal_pepNMF}}, \code{\link{anal_prnNMF}},
-#'  \code{\link{plot_pepNMFCon}}, \code{\link{plot_prnNMFCon}},
-#'  \code{\link{plot_pepNMFCoef}}, \code{\link{plot_prnNMFCoef}} and
-#'  \code{\link{plot_metaNMF}} for NMF analysis and visualization \cr
+#' *Missing values* \cr
+#' [pepImp()] and [prnImp()] for missing value imputation \cr
 #'
-#'  \emph{Custom databases} \cr \code{\link{Uni2Entrez}} for lookups between
-#'  UniProt accessions and Entrez IDs \cr \code{\link{Ref2Entrez}} for lookups
-#'  among RefSeq accessions, gene names and Entrez IDs \cr
-#'  \code{\link{prepGO}} for \code{\href{http://current.geneontology.org/products/pages/downloads.html}{gene
-#'  ontology}} \cr
-#'  \code{\link{prepMSig}} for \href{https://data.broadinstitute.org/gsea-msigdb/msigdb/release/7.0/}{molecular
-#'  signatures} \cr
-#'  \code{\link{prepString}} and \code{\link{anal_prnString}} for STRING-DB \cr
+#' *Informatics* \cr
+#' [pepSig()] and [prnSig()] for significance tests \cr [pepVol()] and
+#' [prnVol()] for volcano plot visualization \cr [prnGSPA()] for gene set
+#' enrichment analysis by protein significance pVals \cr [gspaMap()] for mapping
+#' GSPA to volcano plot visualization \cr [prnGSPAHM()] for heat map and network
+#' visualization of GSPA results \cr [prnGSVA()] for gene set variance analysis
+#' \cr [prnGSEA()] for data preparation for online GSEA \cr [pepMDS()] and
+#' [prnMDS()] for MDS visualization \cr [pepPCA()] and [prnPCA()] for PCA
+#' visualization \cr [pepLDA()] and [prnLDA()] for LDA visualization \cr
+#' [pepHM()] and [prnHM()] for heat map visualization \cr [pepCorr_logFC()],
+#' [prnCorr_logFC()], [pepCorr_logInt()], and [prnCorr_logInt()] for correlation
+#' plots \cr [anal_prnTrend()] and [plot_prnTrend()] for trend analysis and
+#' visualization \cr [anal_pepNMF()], [anal_prnNMF()], [plot_pepNMFCon()],
+#' [plot_prnNMFCon()], [plot_pepNMFCoef()], [plot_prnNMFCoef()], and
+#' [plot_metaNMF()] for NMF analysis and visualization \cr
 #'
-#'  \emph{Column keys in PSM, peptide and protein outputs} \cr
-#'  system.file("extdata", "psm_keys.txt", package = "proteoQ") \cr
-#'  system.file("extdata", "peptide_keys.txt", package = "proteoQ") \cr
-#'  system.file("extdata", "protein_keys.txt", package = "proteoQ") \cr
+#' *Custom databases* \cr
+#' [Uni2Entrez()] for lookups between UniProt accessions and Entrez IDs \cr
+#' [Ref2Entrez()] for lookups among RefSeq accessions, gene names, and Entrez
+#' IDs \cr [prepGO()] for gene ontology downloads \cr [prepMSig()] for molecular
+#' signatures \cr [prepString()] and [anal_prnString()] for STRING-DB \cr
 #'
-#'@import dplyr ggplot2
-#'@importFrom magrittr %>% %T>% %$% %<>%
+#' *Column keys in PSM, peptide, and protein outputs* \cr
+#' `system.file("extdata", "psm_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "peptide_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "protein_keys.txt", package = "proteoQ")`
 #'
-#'@export
-prnSig <- function (dat_dir = NULL, scale_log2r = TRUE, impute_na = FALSE, 
-                    impute_group_na = TRUE, perc_baseline_intensity = 1E-4, 
-                    abs_baselne_intensity = 1E5, 
-                    complete_cases = FALSE, rm_allna = FALSE, 
-                    method = c("limma", "lm"), flatten = TRUE, 
-                    padj_method = "BH", method_replace_na = c("none", "min"), 
-                    var_cutoff = 1E-3, pval_cutoff = 1.00, logFC_cutoff = log2(1), 
-                    df = NULL, filepath = NULL, filename = NULL, ...) 
-{
-  on.exit({
-    load(file.path(get_gl_dat_dir(), "Calls/prnSig_formulas.rda"))
-    dots <- my_union(rlang::enexprs(...), prnSig_formulas)
-    mget(names(formals()), envir = rlang::current_env(), inherits = FALSE) |>
-      c(dots) |>
-      save_call("prnSig")
-  }, add = TRUE)
+#' @import dplyr ggplot2
+#' @export
+prnSig <- function(
+    dat_dir = NULL,
+    scale_log2r = TRUE,
+    impute_na = FALSE,
+    impute_group_na = TRUE,
+    perc_baseline_intensity = 1e-4,
+    abs_baselne_intensity = 1e5,
+    complete_cases = FALSE,
+    rm_allna = FALSE,
+    flatten = FALSE,
+    min_n_per_nested_group = 3L, 
+    var_cutoff = 1e-3,
+    pval_cutoff = 1.00,
+    logFC_cutoff = log2(1),
+    df = NULL,
+    filepath = NULL,
+    filename = NULL,
+    ...) {
+  on.exit(
+    {
+      formula_rda <- file.path(get_gl_dat_dir(), "Calls/prnSig_formulas.rda")
+      saved_formulas <- NULL
+      if (file.exists(formula_rda)) {
+        load_env <- new.env(parent = emptyenv())
+        load(formula_rda, envir = load_env)
+        saved_formulas <- load_env[["prnSig_formulas"]]
+      }
+      
+      dots_exprs <- rlang::enexprs(...)
+      combined_dots <- if (!is.null(saved_formulas)) {
+        my_union(dots_exprs, saved_formulas)
+      } else {
+        dots_exprs
+      }
+      
+      formal_vals <- mget(
+        names(formals()),
+        envir = rlang::current_env(),
+        inherits = FALSE
+      )
+      
+      c(formal_vals, combined_dots) |>
+        save_call("prnSig")
+    },
+    add = TRUE
+  )
   
-  if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
-  if (is.null(filepath)) filepath <- file.path(dat_dir, "Protein", "Model")
+  if (is.null(dat_dir)) {
+    dat_dir <- get_gl_dat_dir()
+  }
+  
+  if (is.null(filepath)) {
+    filepath <- file.path(dat_dir, "Protein", "Model")
+  }
   
   check_dots(c("id", "anal_type", "df2"), ...)
   
   id <- tryCatch(
-    match_call_arg("normPSM", "group_pep_by"), error = function(e) NA)
+    match_call_arg("normPSM", "group_pep_by"),
+    error = function(e) NA_character_
+  )
   
-  if (is.na(id)) {
+  if (length(id) != 1L || is.na(id)) {
     id <- tryCatch(
-      match_call_arg("makePepDIANN", "group_pep_by"), error = function(e) "gene")
+      match_call_arg("makePepDIANN", "group_pep_by"),
+      error = function(e) "gene"
+    )
   }
-
-  stopifnot(id %in% c("prot_acc", "gene"), length(id) == 1L)
   
-  flatten <- tryCatch(match_call_arg("pepSig", "flatten"), error = function(e) NA)
-  if (is.na(flatten)) flatten <- TRUE
+  if (!identical(length(id), 1L) || !(id %in% c("prot_acc", "gene"))) {
+    stop(
+      "'id' must be a single value of 'prot_acc' or 'gene'.",
+      call. = FALSE
+    )
+  }
+  
+  flatten_arg <- tryCatch(
+    match_call_arg("pepSig", "flatten"),
+    error = function(e) NA
+  )
+  if (length(flatten_arg) == 1L && !is.na(flatten_arg) && 
+      !identical(flatten, flatten_arg)) {
+    warning("Coerce to 'flatten = TRUE' to match 'pepSig' arguments.")
+    flatten <- flatten_arg
+  }
   
   scale_log2r <- match_logi_gv("scale_log2r", scale_log2r)
   
-  ## Argument with multi-options -> non-NULL default, (quotation marks or not)
-  method <- match.arg(method)
-
-  if (length(method) != 1L) {
-    stop("The length of 'method' need to be one.")
-  }
+  dir.create(
+    file.path(filepath, "log"),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
   
-  if (method %in% c("lmer", "lme", "lm")) {
-    stop("Method depreciated: '", method, "'.")
-  }
-
-  # replace NA other than mice imputation
-  # (only for sigTest)
-  method_replace_na <- match.arg(method_replace_na)
-  stopifnot(method_replace_na %in% c("none", "min"), 
-            length(method_replace_na) == 1L)
-  
-  dir.create(file.path(filepath, "log"), recursive = TRUE, showWarnings = FALSE)
-
   reload_expts()
   
-  if ((!impute_na) && (method != "limma")) {
-    impute_na <- TRUE
-    warning("Coerce 'impute_na = ", impute_na, "' at method = ", method)
+  logical_flags <- list(scale_log2r, impute_na, complete_cases, rm_allna)
+  if (!all(vapply(logical_flags, rlang::is_logical, logical(1L)))) {
+    stop(
+      "'scale_log2r', 'impute_na', 'complete_cases', and 'rm_allna' must be logical.",
+      call. = FALSE
+    )
   }
   
-  stopifnot(vapply(c(scale_log2r, impute_na, complete_cases, rm_allna), 
-                   rlang::is_logical, logical(1L)))
-  stopifnot(vapply(c(var_cutoff, pval_cutoff, logFC_cutoff), 
-                   is.numeric, logical(1L)))
+  numeric_cutoffs <- list(var_cutoff, pval_cutoff, logFC_cutoff)
+  if (!all(vapply(numeric_cutoffs, is.numeric, logical(1L)))) {
+    stop(
+      "'var_cutoff', 'pval_cutoff', and 'logFC_cutoff' must be numeric.",
+      call. = FALSE
+    )
+  }
   
-  info_anal(df = df, 
-            df2 = NULL, 
-            id = id, 
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na, 
-            impute_group_na = impute_group_na, 
-            method_replace_na = method_replace_na, 
-            filepath = filepath, 
-            filename = filename, 
-            anal_type = "Model")(
-              method = method, 
-              flatten = flatten, 
-              padj_method = padj_method, 
-              var_cutoff = var_cutoff, 
-              pval_cutoff = pval_cutoff, 
-              logFC_cutoff = logFC_cutoff, 
-              perc_baseline_intensity = perc_baseline_intensity, 
-              abs_baselne_intensity = abs_baselne_intensity, 
-              rm_allna = rm_allna, 
-              ...)
+  runner <- info_anal(
+    df = df,
+    df2 = NULL,
+    id = id,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = FALSE,
+    impute_group_na = impute_group_na,
+    method_replace_na = "none",
+    filepath = filepath,
+    filename = filename,
+    anal_type = "Model"
+  )
+  
+  runner(
+    method = "limma",
+    flatten = flatten,
+    min_n_per_nested_group = min_n_per_nested_group, 
+    padj_method = "BH",
+    var_cutoff = var_cutoff,
+    pval_cutoff = pval_cutoff,
+    logFC_cutoff = logFC_cutoff,
+    perc_baseline_intensity = perc_baseline_intensity,
+    abs_baselne_intensity = abs_baselne_intensity,
+    rm_allna = rm_allna,
+    ...
+  )
 }
 
 

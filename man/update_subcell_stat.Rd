@@ -2,17 +2,25 @@
 % Please edit documentation in R/subcellular.R
 \name{update_subcell_stat}
 \alias{update_subcell_stat}
-\title{Update pVals and log2Ratios by incorporating subcellular specificity.}
+\title{Update p-values and log2-ratios by incorporating subcellular specificity.}
 \usage{
-update_subcell_stat(exclude_tetherome = TRUE, exclude_chess_np_mito = FALSE)
+update_subcell_stat(
+  exclude_tetherome = TRUE,
+  exclude_chess_np_mito = FALSE,
+  ...
+)
 }
 \arguments{
-\item{exclude_tetherome}{Logical; if TRUE, nullify additionally pVals and
-log2Ratios of tetherome entries.}
+\item{exclude_tetherome}{Logical; if \code{TRUE}, additionally nullify
+statistics for tetherome entries.}
 
-\item{exclude_chess_np_mito}{Logical; if TRUE, nullify additionally pVals and
-log2Ratios of mitochondrial entries under an NP fraction.}
+\item{exclude_chess_np_mito}{Logical; if \code{TRUE}, additionally nullify
+statistics for mitochondrial entries under an NP fraction.}
+
+\item{...}{Additional arguments passed to \code{\link{update_subcell}}.}
 }
 \description{
-Nullifying p-values and log2Ratios of protein and peptides
+Nullifies statistics for protein and peptide entries that do not match
+subcellular specificity criteria across \code{"Protein"} and
+\code{"Peptide"} tables.
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/trends.R
 \name{makeTrendRes}
 \alias{makeTrendRes}
-\title{Helper to make the outputs of trend analysis.}
+\title{Builds Cluster Assignments for Trend Analysis}
 \usage{
 makeTrendRes(
   n_clust = NULL,
@@ -15,22 +15,32 @@ makeTrendRes(
 )
 }
 \arguments{
-\item{n_clust}{Numeric vector; the number(s) of clusters that data will be
-divided into. At the NULL default, it will be determined by the gap method
-in \code{\link[cluster]{clusGap}}. The \code{n_clust} overwrites the
-argument \code{centers} in \code{\link[e1071]{cmeans}}.}
+\item{n_clust}{Integer or numeric cluster count. If `NULL`, extracted from
+`fn` using the `_nclust<digits>` pattern.}
 
-\item{fn}{A prefix of file name.}
+\item{fn}{Character scalar filename or prefix containing `_nclust<digits>`
+when `n_clust` is `NULL`.}
 
-\item{df_mean_log2r}{Data of mean log2Ratio.}
+\item{df_mean_log2r}{Data frame or matrix of mean `log2Ratio` values with
+row names corresponding to feature identifiers.}
 
-\item{choice}{Character string; the clustering method in \code{c("cmeans",
-"clara", "kmeans", "pam", "fanny")}. The default is "cmeans".}
+\item{choice}{Character scalar specifying the clustering method (`"cmeans"`,
+`"kmeans"`, `"clara"`, `"pam"`, or `"fanny"`). Default is `"cmeans"`.}
 
-\item{id}{An identifier.}
+\item{dots}{Optional named list of additional arguments passed to the
+underlying clustering function.}
 
-\item{ext}{The extension of out filenames.}
+\item{id}{Character scalar naming the output identifier column. Default is
+`"gene"`.}
+
+\item{ext}{Character scalar specifying the output file extension. Default is
+`"txt"`.}
+}
+\value{
+A data frame with identifier column `id` and a `cluster` column.
 }
 \description{
-Helper to make the outputs of trend analysis.
+Runs the selected clustering algorithm (`cmeans`, `kmeans`, `clara`, `pam`,
+or `fanny`) on `df_mean_log2r` and returns a data frame mapping each row
+identifier to its assigned cluster.
 }

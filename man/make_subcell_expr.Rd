@@ -15,20 +15,30 @@ make_subcell_expr(
 )
 }
 \arguments{
-\item{df}{An input data frame.}
+\item{df}{Input data frame containing \code{id}, \code{key_group}, and
+\code{key_col}.}
 
-\item{id}{An identifier.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{key_col}{The column key where values will be used for preparing
-expression data.}
+\item{key_col}{Column key where values used to build the expression matrix
+are stored (e.g., \code{"log10Int"}).}
 
-\item{key_group}{The column key where group information will be found for
-preparing expression data.}
+\item{key_group}{Column key where group information is stored.}
 
-\item{levels_fraction}{The levels of subcellular fractions.}
+\item{col_fraction}{Optional column key for subcellular fractions.}
 
-\item{scale}{Logical; to scale values by rowSums or not.}
+\item{levels_fraction}{Character or factor vector of subcellular fraction
+levels.}
+
+\item{scale}{Logical; if \code{TRUE}, divide each row by its row sum.}
+}
+\value{
+Numeric matrix of expression values with rows named by \code{id} and
+  columns corresponding to groups.
 }
 \description{
-One subtype at a time.
+Processes a single sample subtype at a time, converts \code{log10Int} values
+to linear intensity when requested, pivots sample groups into wide matrix
+format keyed by \code{id}, and optionally normalizes each row by its total
+across columns.
 }

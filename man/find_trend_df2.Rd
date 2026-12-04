@@ -2,7 +2,7 @@
 % Please edit documentation in R/trends.R
 \name{find_trend_df2}
 \alias{find_trend_df2}
-\title{Finds the input file for Trend plots.}
+\title{Finds Input Files for Trend Plots}
 \usage{
 find_trend_df2(
   df2 = NULL,
@@ -11,20 +11,41 @@ find_trend_df2(
   pat = "Trend_[ONZ]_.*nclust\\\\d+\\\\.txt$",
   ext = "txt",
   scale_log2r = TRUE,
-  impute_na = FALSE
+  impute_na = FALSE,
+  dat_dir = NULL
 )
 }
 \arguments{
-\item{df2}{Filename(s) of trend inputs.}
+\item{df2}{Optional character vector of explicit filenames to validate and
+return. When `NULL`, files are discovered automatically under `filepath`.}
 
-\item{filepath}{Input and output filepath.}
+\item{filepath}{Character scalar directory path containing trend files. If
+`NULL`, defaults to `file.path(dat_dir, "Protein", "Trend")`.}
 
-\item{n_clust}{The number of clusters.}
+\item{n_clust}{Optional integer vector of cluster counts (each at least `2`)
+used to filter matching `_nclust<k>` files when `df2` is `NULL`.}
 
-\item{pat}{The pattern of secondary files (df2).}
+\item{pat}{Regular expression pattern used to list candidate files in
+`filepath`. Default is `"Trend_[ONZ]_.*nclust\\d+\\.txt$"`.}
 
-\item{ext}{The filename extension.}
+\item{ext}{Character scalar file extension filter. Default is `"txt"`.}
+
+\item{scale_log2r}{Logical (or `NA`) indicating whether z-scored (`TRUE`),
+unscaled/normalized (`FALSE`), or original (`NA`) trend files are
+selected when `df2` is `NULL`. Default is `TRUE`.}
+
+\item{impute_na}{Logical indicating whether imputed (`_impNA`) or
+non-imputed trend files are selected when `df2` is `NULL`. Default is
+`FALSE`.}
+
+\item{dat_dir}{Optional character scalar data directory used when `filepath`
+is `NULL`. Defaults to [get_gl_dat_dir()].}
+}
+\value{
+Character vector of matched filenames under `filepath`.
 }
 \description{
-Finds the input file for Trend plots.
+Locates matching trend analysis output files under `filepath` based on
+filename pattern, extension, imputation status (`impute_na`), scaling flag
+(`scale_log2r`), and requested cluster counts (`n_clust`).
 }

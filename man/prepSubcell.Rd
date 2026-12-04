@@ -25,30 +25,50 @@ prepSubcell(
 )
 }
 \arguments{
-\item{species}{Species in one of human, mouse and rat.}
+\item{species}{Species name; one of \code{"human"}, \code{"mouse"}, or
+\code{"rat"}.}
 
-\item{id}{Identifier.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{filepath}{The filepath of inputs and outputs.}
+\item{filepath}{File path for inputs and outputs. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 
-\item{df_ref}{A data frame of reference markers.}
+\item{label_scheme_sub}{Metadata data frame describing sample groups,
+fractions, and subtypes. Defaults to \code{load_ls_group(dat_dir)}.}
 
-\item{key_col}{The column key where data to be used.}
+\item{df_ref}{Data frame of reference subcellular markers.}
 
-\item{col_subtype}{Only applicable to subcellular data analysis for assessing
-sub-group fraction purity etc. Character string to a column key in
-\code{expt_smry.xlsx} indicating sample subtypes linked to subcellular
-fractions. This is needed, e.g., when each subcellular fraction contain
-multiple subtypes of control, treated etc. and purity will be asssessed
-independently.}
+\item{col_ref}{Column key in \code{df_ref} specifying reference compartment
+labels.}
 
-\item{u_subtypes}{The unique levels of sample types. A NULL value indicates
-only one subtype.}
+\item{n_clust}{Range or vector of cluster numbers used when locating trend
+files.}
 
-\item{levels_fraction}{The levels of subcellular fractions.}
+\item{key_col}{Column key where data to be used are stored (e.g.,
+\code{"log10Int"}).}
+
+\item{col_group}{Column key in metadata linked to sample groups.}
+
+\item{col_subtype}{Column key in metadata for sample subtypes.}
+
+\item{levels_subtype}{Factor or character levels of sample subtypes.}
+
+\item{u_subtypes}{Unique levels of sample types. A \code{NULL} value
+indicates only one subtype.}
+
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
+
+\item{levels_fraction}{Factor or character levels of subcellular fractions.}
+
+\item{levels_ref_compartments}{Factor or character levels of reference
+subcellular compartments.}
+
+\item{...}{Additional arguments (currently unused).}
 }
 \description{
-Prepare subcellular data.
+Loads reference subcellular markers and expression or trend data, maps
+sample metadata for fractions and subtypes, builds per-subtype normalized
+expression matrices, and filters reference markers to matched IDs.
 }

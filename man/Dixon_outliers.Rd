@@ -2,17 +2,24 @@
 % Please edit documentation in R/outliers.R
 \name{Dixon_outliers}
 \alias{Dixon_outliers}
-\title{Outlier removals with Dixon's method}
+\title{Outlier removals with Dixon's method.}
 \usage{
 Dixon_outliers(x, p = 0.05)
 }
 \arguments{
-\item{x}{A numeric vector.}
+\item{x}{Numeric vector to screen for outliers.}
 
-\item{p}{A p-value cut-off.}
+\item{p}{P-value cutoff for outlier removal.}
+}
+\value{
+The numeric vector \code{x} with detected outliers set to
+  \code{NA_real_}.
 }
 \description{
-Outlier removals with Dixon's method
+Iteratively applies \code{dixon_test(x, type = 0)} and replaces the most
+extreme high or low value with \code{NA_real_} while the p-value is below
+\code{p}, stopping once fewer than three non-missing values or fewer than
+two unique values remain.
 }
 \examples{
 \donttest{

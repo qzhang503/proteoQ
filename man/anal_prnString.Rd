@@ -23,8 +23,8 @@ both reported.}
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}
 
-\item{impute_na}{Logical; if TRUE, data with the imputation of missing values
-will be used. The default is FALSE.}
+\item{impute_na}{Logical. If `TRUE`, uses data with imputed missing values.
+Default is `FALSE`.}
 
 \item{db_nms}{Character string(s) to the name(s) of STRING database(s) with
 prepended directory path. The \code{STRING} database(s) need to match those
@@ -44,7 +44,8 @@ require the fields of significance p-values, the \code{df} will be one of
 \code{c("Peptide_pVal.txt", "Peptide_impNA_pVal.txt", "Protein_pVal.txt",
 "protein_impNA_pVal.txt")}.}
 
-\item{filepath}{Use system default.}
+\item{filepath}{Character scalar specifying the output directory path. If
+`NULL`, defaults to `file.path(dat_dir, "Protein", "Trend")`.}
 
 \item{filename}{Use system default. Otherwise, the user-provided basename will
 be prepended with \code{_ppi.tsv} for network data and \code{_expr.tsv} for

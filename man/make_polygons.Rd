@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{make_polygons}
 \alias{make_polygons}
-\title{Make a data frame of polygons.}
+\title{Build a data frame of polygon vertices for UMAP overlays.}
 \usage{
 make_polygons(
   polygons = NULL,
@@ -13,14 +13,20 @@ make_polygons(
 )
 }
 \arguments{
-\item{polygons}{The vertices of polygons.}
+\item{polygons}{Optional list of polygon vertices defining regions in UMAP
+space.}
 
-\item{levels_subtype}{The levels of sample subtypes or treatment conditions.}
+\item{levels_subtype}{Factor levels of sample subtypes or treatment
+conditions.}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
+\item{n_subtypes}{Optional integer number of subtypes. Defaults to
+\code{length(levels_subtype)} when \code{NULL}.}
 
-\item{col_subtype}{Column key of sample types.}
+\item{levels_fraction}{Factor levels of subcellular fractions or
+compartments.}
+
+\item{col_subtype}{Column key in metadata for sample subtypes.}
 }
 \description{
-Make a data frame of polygons.
+Build a data frame of polygon vertices for UMAP overlays.
 }

@@ -2,19 +2,27 @@
 % Please edit documentation in R/subcellular.R
 \name{make_polygons_by_subtype}
 \alias{make_polygons_by_subtype}
-\title{Make a data frame of polygons by subtype.}
+\title{Build a data frame of polygon vertices for one sample subtype.}
 \usage{
 make_polygons_by_subtype(
   polygons = NULL,
   levels_fraction = NULL,
-  n_fracs = NULL
+  n_fracs = NULL,
+  col_fraction = "Fraction"
 )
 }
 \arguments{
-\item{polygons}{The vertices of polygons.}
+\item{polygons}{Optional list of polygon vertices defining regions in UMAP
+space.}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
+\item{levels_fraction}{Factor levels of subcellular fractions or
+compartments.}
+
+\item{n_fracs}{Optional integer number of fractions. Defaults to
+\code{length(levels_fraction)} when \code{NULL}.}
+
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 }
 \description{
-Make a data frame of polygons by subtype.
+Build a data frame of polygon vertices for one sample subtype.
 }

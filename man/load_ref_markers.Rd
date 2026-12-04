@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{load_ref_markers}
 \alias{load_ref_markers}
-\title{Helper in loading data of marker proteins.}
+\title{Helper for loading reference marker protein data.}
 \usage{
 load_ref_markers(
   df_ref = NULL,
@@ -12,12 +12,18 @@ load_ref_markers(
 )
 }
 \arguments{
-\item{df_ref}{A data frame of marker proteins.}
+\item{df_ref}{Optional data frame of marker proteins. Loaded automatically from
+package data when \code{NULL}.}
 
-\item{species}{An species name.}
+\item{col_ref}{Column name in \code{df_ref} encoding compartment classes; one
+of \code{"location"} or \code{"location_slim3"}.}
 
-\item{levels_ref_compartments}{Levels of reference compartments.}
+\item{species}{Character string specifying the species (\code{"human"},
+\code{"mouse"}, or \code{"rat"}).}
+
+\item{levels_ref_compartments}{Optional character vector of reference
+compartment levels to retain and order.}
 }
 \description{
-Helper in loading data of marker proteins.
+Helper for loading reference marker protein data.
 }

@@ -7,12 +7,19 @@
 locate_vec_outlier(x, p = 0.05, k = 1L)
 }
 \arguments{
-\item{x}{A numeric vector.}
+\item{x}{Numeric vector to test for outliers.}
 
-\item{p}{The level of type-I error.}
+\item{p}{Type-I error rate (significance level).}
 
-\item{k}{The number of suspected outliers.}
+\item{k}{Integer number of suspected outliers passed to Rosner's test.}
+}
+\value{
+The input vector \code{x} after outlier detection/handling by
+  \code{Rosner_outliers} or \code{Dixon_outliers}, or unchanged if
+  \eqn{n \le 2}.
 }
 \description{
-Do nothing at \eqn{n \le 2}.
+Applies Rosner's test when the number of non-missing values exceeds 25 and
+Dixon's test for sample sizes greater than 2 up to 25. Does nothing when
+\eqn{n \le 2}.
 }

@@ -1684,213 +1684,289 @@ plot_ibaq <- function(outname = NULL, highlights = NULL, group_pep_by = "gene",
 }
 
 
-#' Volcano plots
-#' 
-#' \code{pepVol} visualizes the volcano plots of peptide data.
+#' Volcano Plots for Peptide Significance Results
+#'
+#' `pepVol` visualizes volcano plots of peptide significance testing results
+#' across contrasts via `info_anal()`.
 #'
 #' @rdname prnVol
-#'
 #' @import purrr
 #' @export
-pepVol <- function (dat_dir = NULL, scale_log2r = TRUE, complete_cases = FALSE, 
-                    impute_na = FALSE, adjP = FALSE, topn_labels = 20, 
-                    add_id_table = TRUE, 
-                    df = NULL, filepath = NULL, filename = NULL, 
-                    fml_nms = NULL, theme = NULL, highlights = NULL, 
-                    grids = NULL, is_subcellular = FALSE, ...) 
-{
-  if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
-  if (is.null(filepath)) filepath <- file.path(dat_dir, "Peptide", "Volcano")
-
+pepVol <- function(
+    dat_dir = NULL,
+    scale_log2r = TRUE,
+    complete_cases = FALSE,
+    impute_na = FALSE,
+    adjP = FALSE,
+    topn_labels = 20,
+    add_id_table = TRUE,
+    df = NULL,
+    filepath = NULL,
+    filename = NULL,
+    fml_nms = NULL,
+    theme = NULL,
+    highlights = NULL,
+    grids = NULL,
+    is_subcellular = FALSE,
+    ...) {
+  if (is.null(dat_dir)) {
+    dat_dir <- get_gl_dat_dir()
+  }
+  
+  if (is.null(filepath)) {
+    filepath <- file.path(dat_dir, "Peptide", "Volcano")
+  }
+  
   check_dots(c("id", "anal_type", "df2"), ...)
   check_depreciated_args(list(c("show_labels", "topn_labels")), ...)
   
   id <- tryCatch(
-    match_call_arg("normPSM", "group_psm_by"), 
-    error = function(e) NA)
+    match_call_arg("normPSM", "group_psm_by"),
+    error = function(e) NA_character_
+  )
   
-  if (is.na(id)) {
+  if (length(id) != 1L || is.na(id)) {
     id <- tryCatch(
-      match_call_arg("makePepDIANN", "group_psm_by"), 
-      error = function(e) "pep_seq_mod")
+      match_call_arg("makePepDIANN", "group_psm_by"),
+      error = function(e) "pep_seq_mod"
+    )
   }
-
-  stopifnot(id %in% c("pep_seq", "pep_seq_mod"), length(id) == 1L)
   
-  scale_log2r <-
-    match_pepSig_scale_log2r(scale_log2r = scale_log2r, impute_na = impute_na)
+  if (!identical(length(id), 1L) || !(id %in% c("pep_seq", "pep_seq_mod"))) {
+    stop(
+      "'id' must be a single value of 'pep_seq' or 'pep_seq_mod'.",
+      call. = FALSE
+    )
+  }
   
-  dir.create(file.path(filepath, "log"), recursive = TRUE, showWarnings = FALSE)
+  if (!is.numeric(topn_labels) || length(topn_labels) != 1L || is.na(topn_labels) || topn_labels < 0) {
+    stop(
+      "'topn_labels' must be a single non-negative number.",
+      call. = FALSE
+    )
+  }
+  
+  scale_log2r <- match_pepSig_scale_log2r(
+    scale_log2r = scale_log2r,
+    impute_na = impute_na
+  )
+  
+  dir.create(
+    file.path(filepath, "log"),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
   
   reload_expts()
-
-  info_anal(df = df, 
-            df2 = NULL, 
-            id = id, 
-            filepath = filepath, 
-            filename = filename, 
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na, 
-            anal_type = "Volcano")(
-              fml_nms = fml_nms, 
-              adjP = adjP, 
-              topn_labels = topn_labels, 
-              theme = theme, 
-              highlights = highlights, 
-              add_id_table = add_id_table, 
-              grids = grids, 
-              is_subcellular = is_subcellular, 
-              ...)
+  
+  runner <- info_anal(
+    df = df,
+    df2 = NULL,
+    id = id,
+    filepath = filepath,
+    filename = filename,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = impute_na,
+    anal_type = "Volcano"
+  )
+  
+  runner(
+    fml_nms = fml_nms,
+    adjP = adjP,
+    topn_labels = topn_labels,
+    theme = theme,
+    highlights = highlights,
+    add_id_table = add_id_table,
+    grids = grids,
+    is_subcellular = is_subcellular,
+    ...
+  )
 }
 
 
-#'Volcano plots
+#' Volcano Plots for Protein Significance Results
 #'
-#'\code{prnVol} visualizes the volcano plots of protein data.
+#' `prnVol` visualizes volcano plots of protein significance testing results
+#' across contrasts via `info_anal()`.
 #'
-#'@inheritParams prnGSPA
-#'@inheritParams prnHist
-#'@param adjP Logical; if TRUE, use Benjamini-Hochberg pVals in volcano plots.
-#'  The default is FALSE.
-#'@param topn_labels A non-negative integer; the top-n species for labeling in a
-#'  plot. At \code{topn_labels = 0}, no labels of proteins/peptides will be
-#'  shown. The default is to label the top-20 species with the lowest p-values.
-#'@param highlights A list of entries for highlighting. See also \code{filter_}
-#'  varargs for the format.
-#'@param add_id_table Logical; add ID tables to the visualization or not.
-#'@param grids An integer or integer vector for subset visualization of
-#'  contrasts within a group. For example with a group of three contrasts,
-#'  \code{grids = 2:3} will hide the first grid from displaying. At the NULL
-#'  default, all available grids will be shown.
-#'@param ... \code{filter_}: Variable argument statements for the row filtration
-#'  against data in a primary file linked to \code{df}. See also
-#'  \code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-#'  Additional parameters for plotting: \cr \code{xco}, the cut-off lines of
-#'  fold changes at position \code{x}; the default is at \eqn{-1.2} and
-#'  \eqn{+1.2}. \cr \code{yco}, the cut-off line of \code{pVal} at position
-#'  \code{y}; the default is \eqn{0.05}. \cr \code{width}, the width of plot;
-#'  \cr \code{height}, the height of plot. \cr \code{nrow}, the number of rows
-#'  in a plot. \cr \code{xmin}, the minimum \code{x}. \cr \code{xmax}, the
-#'  maximum \code{x}. \cr \code{ymin}, the minimum \code{y}. \cr \code{ymax},
-#'  the maximum \code{y}. \cr \code{x_label}, the label on \code{x}. \cr
-#'  \code{y_label}, the label on \code{y}.
+#' @inheritParams prnGSPA
+#' @inheritParams prnHist
+#' @param adjP Logical; if `TRUE`, use adjusted p-values (Benjamini-Hochberg)
+#'   on the y-axis instead of raw p-values. Default is `FALSE`.
+#' @param topn_labels Non-negative integer specifying how many top species with
+#'   the lowest p-values are labeled in each plot. At `topn_labels = 0`, no
+#'   feature labels are shown. Default is `20`.
+#' @param add_id_table Logical; whether to append identifier tables to the
+#'   visualization output. Default is `TRUE`.
+#' @param fml_nms Optional character vector of formula names to include in the
+#'   volcano plot output. Default is `NULL`.
+#' @param theme Optional ggplot2 theme object applied to plots. Default is
+#'   `NULL`.
+#' @param highlights Optional list or specification of entries to highlight.
+#'   See also `filter_` expressions in `...`. Default is `NULL`.
+#' @param grids Integer or integer vector selecting subset panels (grids) of
+#'   contrasts within a group (for example, `grids = 2:3` skips the first
+#'   grid). When `NULL`, all available grids are shown.
+#' @param is_subcellular Logical; whether volcano plots use subcellular
+#'   annotation mode. Default is `FALSE`.
+#' @param ... `filter_` expressions for row subsetting (see [normPSM()]) and
+#'   optional plotting arguments: `xco` (fold-change cutoffs; default `-1.2`
+#'   and `1.2`), `yco` (p-value cutoff; default `0.05`), `width`, `height`,
+#'   `nrow`, `xmin`, `xmax`, `ymin`, `ymax`, `x_label`, and `y_label`.
 #'
-#'@import dplyr ggplot2
-#'@importFrom magrittr %>% %T>% %$% %<>%
+#' @import dplyr ggplot2
+#' @example inst/extdata/examples/prnVol_.R
+#' @seealso
+#' *Metadata* \cr
+#' [load_expts()] for metadata preparation and a reduced working example in
+#' data normalization \cr
 #'
-#'@example inst/extdata/examples/prnVol_.R
+#' *Data normalization* \cr
+#' [normPSM()] for extended examples in PSM data normalization \cr
+#' [PSM2Pep()] for extended examples in PSM to peptide summarization \cr
+#' [mergePep()] for extended examples in peptide data merging \cr
+#' [standPep()] for extended examples in peptide data normalization \cr
+#' [Pep2Prn()] for extended examples in peptide to protein summarization \cr
+#' [standPrn()] for extended examples in protein data normalization \cr
+#' [purgePSM()] and [purgePep()] for extended examples in data purging \cr
+#' [pepHist()] and [prnHist()] for extended examples in histogram visualization
+#' \cr
+#' [extract_raws()] and [extract_psm_raws()] for extracting MS file names \cr
 #'
-#'@seealso \emph{Metadata} \cr \code{\link{load_expts}} for metadata preparation
-#'  and a reduced working example in data normalization \cr
+#' *Variable arguments of `filter_...`* \cr
+#' [contain_str()], [contain_chars_in()], [not_contain_str()],
+#' [not_contain_chars_in()], [start_with_str()], [end_with_str()],
+#' [start_with_chars_in()], and [ends_with_chars_in()] for data subsetting by
+#' character strings \cr
 #'
-#'  \emph{Data normalization} \cr \code{\link{normPSM}} for extended examples in
-#'  PSM data normalization \cr \code{\link{PSM2Pep}} for extended examples in
-#'  PSM to peptide summarization \cr \code{\link{mergePep}} for extended
-#'  examples in peptide data merging \cr \code{\link{standPep}} for extended
-#'  examples in peptide data normalization \cr \code{\link{Pep2Prn}} for
-#'  extended examples in peptide to protein summarization \cr
-#'  \code{\link{standPrn}} for extended examples in protein data normalization.
-#'  \cr \code{\link{purgePSM}} and \code{\link{purgePep}} for extended examples
-#'  in data purging \cr \code{\link{pepHist}} and \code{\link{prnHist}} for
-#'  extended examples in histogram visualization. \cr \code{\link{extract_raws}}
-#'  and \code{\link{extract_psm_raws}} for extracting MS file names \cr
+#' *Missing values* \cr
+#' [pepImp()] and [prnImp()] for missing value imputation \cr
 #'
-#'  \emph{Variable arguments of `filter_...`} \cr \code{\link{contain_str}},
-#'  \code{\link{contain_chars_in}}, \code{\link{not_contain_str}},
-#'  \code{\link{not_contain_chars_in}}, \code{\link{start_with_str}},
-#'  \code{\link{end_with_str}}, \code{\link{start_with_chars_in}} and
-#'  \code{\link{ends_with_chars_in}} for data subsetting by character strings
-#'  \cr
+#' *Informatics* \cr
+#' [pepSig()] and [prnSig()] for significance tests \cr
+#' [pepVol()] and [prnVol()] for volcano plot visualization \cr
+#' [prnGSPA()] for gene set enrichment analysis by protein significance pVals \cr
+#' [prnGSPAMap()] for mapping GSPA to volcano plot visualization \cr
+#' [prnGSPAHM()] for heat map and network visualization of GSPA results \cr
+#' [prnGSVA()] for gene set variance analysis \cr
+#' [prnGSEA()] for data preparation for online GSEA \cr
+#' [pepMDS()] and [prnMDS()] for MDS visualization \cr
+#' [pepPCA()] and [prnPCA()] for PCA visualization \cr
+#' [pepLDA()] and [prnLDA()] for LDA visualization \cr
+#' [pepHM()] and [prnHM()] for heat map visualization \cr
+#' [pepCorr_logFC()], [prnCorr_logFC()], [pepCorr_logInt()], and
+#' [prnCorr_logInt()] for correlation plots \cr
+#' [anal_prnTrend()] and [plot_prnTrend()] for trend analysis and visualization
+#' \cr
+#' [anal_pepNMF()], [anal_prnNMF()], [plot_pepNMFCon()], [plot_prnNMFCon()],
+#' [plot_pepNMFCoef()], [plot_prnNMFCoef()], and [plot_metaNMF()] for NMF
+#' analysis and visualization \cr
 #'
-#'  \emph{Missing values} \cr \code{\link{pepImp}} and \code{\link{prnImp}} for
-#'  missing value imputation \cr
+#' *Custom databases* \cr
+#' [Uni2Entrez()] for lookups between UniProt accessions and Entrez IDs \cr
+#' [Ref2Entrez()] for lookups among RefSeq accessions, gene names, and Entrez
+#' IDs \cr
+#' [prepGO()] for gene ontology downloads \cr
+#' [prepMSig()] for molecular signatures \cr
+#' [prepString()] and [anal_prnString()] for STRING-DB \cr
 #'
-#'  \emph{Informatics} \cr \code{\link{pepSig}} and \code{\link{prnSig}} for
-#'  significance tests \cr \code{\link{pepVol}} and \code{\link{prnVol}} for
-#'  volcano plot visualization \cr \code{\link{prnGSPA}} for gene set enrichment
-#'  analysis by protein significance pVals \cr \code{\link{prnGSPAMap}} for
-#'  mapping GSPA to volcano plot visualization \cr \code{\link{prnGSPAHM}} for
-#'  heat map and network visualization of GSPA results \cr \code{\link{prnGSVA}}
-#'  for gene set variance analysis \cr \code{\link{prnGSEA}} for data
-#'  preparation for online GSEA. \cr \code{\link{pepMDS}} and
-#'  \code{\link{prnMDS}} for MDS visualization \cr \code{\link{pepPCA}} and
-#'  \code{\link{prnPCA}} for PCA visualization \cr \code{\link{pepLDA}} and
-#'  \code{\link{prnLDA}} for LDA visualization \cr \code{\link{pepHM}} and
-#'  \code{\link{prnHM}} for heat map visualization \cr
-#'  \code{\link{pepCorr_logFC}}, \code{\link{prnCorr_logFC}},
-#'  \code{\link{pepCorr_logInt}} and \code{\link{prnCorr_logInt}}  for
-#'  correlation plots \cr \code{\link{anal_prnTrend}} and
-#'  \code{\link{plot_prnTrend}} for trend analysis and visualization \cr
-#'  \code{\link{anal_pepNMF}}, \code{\link{anal_prnNMF}},
-#'  \code{\link{plot_pepNMFCon}}, \code{\link{plot_prnNMFCon}},
-#'  \code{\link{plot_pepNMFCoef}}, \code{\link{plot_prnNMFCoef}} and
-#'  \code{\link{plot_metaNMF}} for NMF analysis and visualization \cr
+#' *Column keys in PSM, peptide, and protein outputs* \cr
+#' `system.file("extdata", "psm_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "peptide_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "protein_keys.txt", package = "proteoQ")`
 #'
-#'  \emph{Custom databases} \cr \code{\link{Uni2Entrez}} for lookups between
-#'  UniProt accessions and Entrez IDs \cr \code{\link{Ref2Entrez}} for lookups
-#'  among RefSeq accessions, gene names and Entrez IDs \cr \code{\link{prepGO}}
-#'  for
-#'  \code{\href{http://current.geneontology.org/products/pages/downloads.html}{gene
-#'   ontology}} \cr \code{\link{prepMSig}} for
-#'  \href{https://data.broadinstitute.org/gsea-msigdb/msigdb/release/7.0/}{molecular
-#'   signatures} \cr \code{\link{prepString}} and \code{\link{anal_prnString}}
-#'  for STRING-DB \cr
-#'
-#'  \emph{Column keys in PSM, peptide and protein outputs} \cr
-#'  system.file("extdata", "psm_keys.txt", package = "proteoQ") \cr
-#'  system.file("extdata", "peptide_keys.txt", package = "proteoQ") \cr
-#'  system.file("extdata", "protein_keys.txt", package = "proteoQ") \cr
-#'
-#'@export
-prnVol <- function (dat_dir = NULL, scale_log2r = TRUE, complete_cases = FALSE, 
-                    impute_na = FALSE, adjP = FALSE, topn_labels = 20, 
-                    add_id_table = TRUE, 
-                    df = NULL, filepath = NULL, filename = NULL, 
-                    fml_nms = NULL, theme = NULL, highlights = NULL, 
-                    grids = NULL, is_subcellular = FALSE, ...) 
-{
-  if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
-  if (is.null(filepath)) filepath <- file.path(dat_dir, "Protein", "Volcano")
+#' @export
+prnVol <- function(
+    dat_dir = NULL,
+    scale_log2r = TRUE,
+    complete_cases = FALSE,
+    impute_na = FALSE,
+    adjP = FALSE,
+    topn_labels = 20,
+    add_id_table = TRUE,
+    df = NULL,
+    filepath = NULL,
+    filename = NULL,
+    fml_nms = NULL,
+    theme = NULL,
+    highlights = NULL,
+    grids = NULL,
+    is_subcellular = FALSE,
+    ...) {
+  if (is.null(dat_dir)) {
+    dat_dir <- get_gl_dat_dir()
+  }
+  
+  if (is.null(filepath)) {
+    filepath <- file.path(dat_dir, "Protein", "Volcano")
+  }
   
   check_dots(c("id", "anal_type", "df2"), ...)
   check_depreciated_args(list(c("show_labels", "topn_labels")), ...)
   
   id <- tryCatch(
-    match_call_arg("normPSM", "group_pep_by"), error = function(e) NA)
+    match_call_arg("normPSM", "group_pep_by"),
+    error = function(e) NA_character_
+  )
   
-  if (is.na(id)) {
+  if (length(id) != 1L || is.na(id)) {
     id <- tryCatch(
-      match_call_arg("makePepDIANN", "group_pep_by"), error = function(e) "gene")
+      match_call_arg("makePepDIANN", "group_pep_by"),
+      error = function(e) "gene"
+    )
   }
-
-  stopifnot(id %in% c("prot_acc", "gene"), length(id) == 1L)
+  
+  if (!identical(length(id), 1L) || !(id %in% c("prot_acc", "gene"))) {
+    stop(
+      "'id' must be a single value of 'prot_acc' or 'gene'.",
+      call. = FALSE
+    )
+  }
+  
+  if (!is.numeric(topn_labels) || length(topn_labels) != 1L || is.na(topn_labels) || topn_labels < 0) {
+    stop(
+      "'topn_labels' must be a single non-negative number.",
+      call. = FALSE
+    )
+  }
   
   scale_log2r <- match_prnSig_scale_log2r(
-    scale_log2r = scale_log2r, impute_na = impute_na)
+    scale_log2r = scale_log2r,
+    impute_na = impute_na
+  )
   
-  dir.create(file.path(filepath, "log"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(
+    file.path(filepath, "log"),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
   
   reload_expts()
-
-  info_anal(df = df, 
-            df2 = NULL, 
-            id = id, 
-            filepath = filepath, 
-            filename = filename, 
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na, 
-            anal_type = "Volcano")(
-              fml_nms = fml_nms, 
-              adjP = adjP, 
-              topn_labels = topn_labels, 
-              add_id_table = add_id_table, 
-              theme = theme, 
-              highlights = highlights, 
-              grids = grids, 
-              is_subcellular = is_subcellular, 
-              ...)
+  
+  runner <- info_anal(
+    df = df,
+    df2 = NULL,
+    id = id,
+    filepath = filepath,
+    filename = filename,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = impute_na,
+    anal_type = "Volcano"
+  )
+  
+  runner(
+    fml_nms = fml_nms,
+    adjP = adjP,
+    topn_labels = topn_labels,
+    add_id_table = add_id_table,
+    theme = theme,
+    highlights = highlights,
+    grids = grids,
+    is_subcellular = is_subcellular,
+    ...
+  )
 }
 
 
@@ -1977,280 +2053,324 @@ pepGSPAMap <- function (gset_nms = c("go_sets", "c2_msig", "kinsub"),
 }
 
 
-#' Volcano plots of protein \code{log2FC} under gene sets.
+#' Volcano Plots of Protein Log2 Fold Changes Under Gene Sets
 #'
-#' \code{prnGSPAMap} visualizes the volcano plots of protein subgroups under the
-#' same gene sets.
+#' `prnGSPAMap` visualizes volcano plots of protein subgroups belonging to
+#' enriched gene sets from `prnGSPA()` via `info_anal()`.
 #'
 #' @inheritParams prnGSPA
 #' @inheritParams prnVol
 #' @inheritParams prnHist
 #' @inheritParams plot_prnTrend
 #' @inheritParams anal_prnTrend
-#' @param gset_ids A subset of gene set IDs for visualization. If not
-#'   \code{NULL}, the entries from \code{gset_nms} will be overruled.
-#' @param filename Use system default for each gene set.
-#' @param show_sig Character string indicating the type of significance values
-#'   to be shown with \code{\link{prnGSPAMap}}. The default is \code{"none"}.
-#'   Additional choices are from \code{c("pVal", "qVal")} where \code{pVal} or
-#'   \code{qVal} will be shown, respectively, in the facet grid of the plots.
-#' @param show_passed_only Logical; if TRUE, only visualize pathways that have
-#'   passed a significant threshold.
-#' @param gspval_cutoff Numeric value or vector for uses with
-#'   \code{\link{prnGSPAMap}}. \code{Gene sets} with enrichment \code{pVals}
-#'   less significant than the threshold will be excluded from volcano plot
-#'   visualization. The default significance is 0.05 for all formulas matched to
-#'   or specified in argument \code{fml_nms}. Formula-specific threshold is
-#'   allowed by supplying a vector of cut-off values.
-#' @param gslogFC_cutoff Numeric value or vector for uses with
-#'   \code{\link{prnGSPAMap}}. \code{Gene sets} with absolute enrichment
-#'   \code{log2FC} less than the threshold will be excluded from volcano plot
-#'   visualization. The default magnitude is \code{log2(1.2) } for all formulas
-#'   matched to or specified in argument \code{fml_nms}. Formula-specific
-#'   threshold is allowed by supplying a vector of absolute values in
-#'   \code{log2FC}.
-#' @param topn_gsets Numeric value or vector; top entries in gene sets ordered
-#'   by increasing \code{pVal} for visualization. The default is to use all
-#'   available entries.
-#'
-#'   Note that it is users' responsibility to ensure that the custom gene sets
-#'   contain terms that can be found from the one or multiple preceding analyses
-#'   of \code{\link{prnGSPA}}. For simplicity, it is generally applicable to
-#'   include \emph{all} of the data bases that have been applied to
-#'   \code{\link{prnGSPA}} and in that way no terms will be missed for
-#'   visualization. See also \code{\link{prnGSPA}} for examples of custom data
-#'   bases.
-#' @param show_gspa_cutoff_lines Logical; to show GSPA protein cut-off lines or
-#'   not.
-#' @param use_gl_bg Logical; if TRUE, use the global data as the background.
-#' @param is_subcellular Logical; does data contain subcellular specificity.
-#' @param ... \code{filter_}: Variable argument statements for the row
-#'   filtration against data in a primary file linked to \code{df}. See also
-#'   \code{\link{normPSM}} for the format of \code{filter_} statements and the
-#'   association between \code{filter_} and \code{df}. \cr \cr \code{filter2_}:
-#'   Variable argument statements for the row filtration against data in
-#'   secondary file(s) linked to \code{df2}. See also \code{\link{prnGSPAHM}}
-#'   for the format of \code{filter2_}, \code{normPSM} for the association
-#'   between \code{filter_} and \code{df}. \cr \cr Additional parameters for
-#'   plotting: \cr \code{xco}, the cut-off lines of fold changes at position
-#'   \code{x}; the default is at \eqn{-1.2} and \eqn{+1.2}. \cr \code{yco}, the
-#'   cut-off line of \code{pVal} at position \code{y}; the default is
-#'   \eqn{0.05}. \cr \code{width}, the width of plot; \cr \code{height}, the
-#'   height of plot. \cr \code{nrow}, the number of rows in a plot.
-#' @inheritParams prnVol
-#' @import dplyr ggplot2
-#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @param gset_ids Optional vector of gene set IDs to visualize. When not
+#'   `NULL`, entries from `gset_nms` are overruled. Default is `NULL`.
+#' @param filename Output file name; uses a system default per gene set when
+#'   `NULL`.
+#' @param show_sig Character string specifying which significance values to display
+#'   in the plot facet grid. Choices are `"none"`, `"pVal"`, and `"qVal"`.
+#'   Default is `"none"`.
+#' @param show_passed_only Logical; if `TRUE`, visualize only gene sets passing
+#'   the enrichment significance and fold-change thresholds. Default is `TRUE`.
+#' @param gspval_cutoff Numeric scalar or vector of enrichment p-value cutoffs
+#'   for gene set filtering. Gene sets with p-values at or above this threshold
+#'   are excluded. Default is `1e-2` in the signature (`0.05` when passed via
+#'   contrast settings).
+#' @param gslogFC_cutoff Numeric scalar or vector of absolute enrichment `log2FC`
+#'   cutoffs for gene set filtering. Gene sets with absolute `log2FC` below this
+#'   threshold are excluded. Default is `log2(1.2)`.
+#' @param topn_gsets Numeric scalar or vector specifying the top gene sets
+#'   ordered by increasing p-value to plot. Default is `.Machine$integer.max`.
+#'   Custom gene sets must include terms present in preceding `prnGSPA()` runs;
+#'   including all databases used in `prnGSPA()` avoids missing terms.
+#' @param show_gspa_cutoff_lines Logical; whether to display GSPA cutoff lines on
+#'   plots. Default is `TRUE`.
+#' @param use_gl_bg Logical; if `TRUE`, use global background data rather than
+#'   gene-set-scoped background. Default is `FALSE`.
+#' @param is_subcellular Logical; whether the data includes subcellular
+#'   specificity. Default is `FALSE`.
+#' @param ... `filter_` expressions for row filtering against `df` (see
+#'   [normPSM()]), `filter2_` expressions against `df2` (see [prnGSPAHM()]),
+#'   and plotting parameters (`xco`, `yco`, `width`, `height`, `nrow`).
 #'
 #' @example inst/extdata/examples/prnVol_.R
+#' @seealso
+#' *Metadata* \cr
+#' [load_expts()] for metadata preparation and a reduced working example in
+#' data normalization \cr
 #'
-#' @seealso \emph{Metadata} \cr \code{\link{load_expts}} for metadata
-#'   preparation and a reduced working example in data normalization \cr
+#' *Data normalization* \cr
+#' [normPSM()] for extended examples in PSM data normalization \cr
+#' [PSM2Pep()] for extended examples in PSM to peptide summarization \cr
+#' [mergePep()] for extended examples in peptide data merging \cr
+#' [standPep()] for extended examples in peptide data normalization \cr
+#' [Pep2Prn()] for extended examples in peptide to protein summarization \cr
+#' [standPrn()] for extended examples in protein data normalization \cr
+#' [purgePSM()] and [purgePep()] for extended examples in data purging \cr
+#' [pepHist()] and [prnHist()] for extended examples in histogram visualization
+#' \cr
+#' [extract_raws()] and [extract_psm_raws()] for extracting MS file names \cr
 #'
-#'   \emph{Data normalization} \cr \code{\link{normPSM}} for extended examples
-#'   in PSM data normalization \cr \code{\link{PSM2Pep}} for extended examples
-#'   in PSM to peptide summarization \cr \code{\link{mergePep}} for extended
-#'   examples in peptide data merging \cr \code{\link{standPep}} for extended
-#'   examples in peptide data normalization \cr \code{\link{Pep2Prn}} for
-#'   extended examples in peptide to protein summarization \cr
-#'   \code{\link{standPrn}} for extended examples in protein data normalization.
-#'   \cr \code{\link{purgePSM}} and \code{\link{purgePep}} for extended examples
-#'   in data purging \cr \code{\link{pepHist}} and \code{\link{prnHist}} for
-#'   extended examples in histogram visualization. \cr
-#'   \code{\link{extract_raws}} and \code{\link{extract_psm_raws}} for
-#'   extracting MS file names \cr
+#' *Variable arguments of `filter_...`* \cr
+#' [contain_str()], [contain_chars_in()], [not_contain_str()],
+#' [not_contain_chars_in()], [start_with_str()], [end_with_str()],
+#' [start_with_chars_in()], and [ends_with_chars_in()] for data subsetting by
+#' character strings \cr
 #'
-#'   \emph{Variable arguments of `filter_...`} \cr \code{\link{contain_str}},
-#'   \code{\link{contain_chars_in}}, \code{\link{not_contain_str}},
-#'   \code{\link{not_contain_chars_in}}, \code{\link{start_with_str}},
-#'   \code{\link{end_with_str}}, \code{\link{start_with_chars_in}} and
-#'   \code{\link{ends_with_chars_in}} for data subsetting by character strings
-#'   \cr
+#' *Missing values* \cr
+#' [pepImp()] and [prnImp()] for missing value imputation \cr
 #'
-#'   \emph{Missing values} \cr \code{\link{pepImp}} and \code{\link{prnImp}} for
-#'   missing value imputation \cr
+#' *Informatics* \cr
+#' [pepSig()] and [prnSig()] for significance tests \cr
+#' [pepVol()] and [prnVol()] for volcano plot visualization \cr
+#' [prnGSPA()] for gene set enrichment analysis by protein significance pVals \cr
+#' [prnGSPAMap()] for mapping GSPA to volcano plot visualization \cr
+#' [prnGSPAHM()] for heat map and network visualization of GSPA results \cr
+#' [prnGSVA()] for gene set variance analysis \cr
+#' [prnGSEA()] for data preparation for online GSEA \cr
+#' [pepMDS()] and [prnMDS()] for MDS visualization \cr
+#' [pepPCA()] and [prnPCA()] for PCA visualization \cr
+#' [pepLDA()] and [prnLDA()] for LDA visualization \cr
+#' [pepHM()] and [prnHM()] for heat map visualization \cr
+#' [pepCorr_logFC()], [prnCorr_logFC()], [pepCorr_logInt()], and
+#' [prnCorr_logInt()] for correlation plots \cr
+#' [anal_prnTrend()] and [plot_prnTrend()] for trend analysis and visualization
+#' \cr
+#' [anal_pepNMF()], [anal_prnNMF()], [plot_pepNMFCon()], [plot_prnNMFCon()],
+#' [plot_pepNMFCoef()], [plot_prnNMFCoef()], and [plot_metaNMF()] for NMF
+#' analysis and visualization \cr
 #'
-#'   \emph{Informatics} \cr \code{\link{pepSig}} and \code{\link{prnSig}} for
-#'   significance tests \cr \code{\link{pepVol}} and \code{\link{prnVol}} for
-#'   volcano plot visualization \cr \code{\link{prnGSPA}} for gene set
-#'   enrichment analysis by protein significance pVals \cr
-#'   \code{\link{prnGSPAMap}} for mapping GSPA to volcano plot visualization \cr
-#'   \code{\link{prnGSPAHM}} for heat map and network visualization of GSPA
-#'   results \cr \code{\link{prnGSVA}} for gene set variance analysis \cr
-#'   \code{\link{prnGSEA}} for data preparation for online GSEA. \cr
-#'   \code{\link{pepMDS}} and \code{\link{prnMDS}} for MDS visualization \cr
-#'   \code{\link{pepPCA}} and \code{\link{prnPCA}} for PCA visualization \cr
-#'   \code{\link{pepLDA}} and \code{\link{prnLDA}} for LDA visualization \cr
-#'   \code{\link{pepHM}} and \code{\link{prnHM}} for heat map visualization \cr
-#'   \code{\link{pepCorr_logFC}}, \code{\link{prnCorr_logFC}},
-#'   \code{\link{pepCorr_logInt}} and \code{\link{prnCorr_logInt}}  for
-#'   correlation plots \cr \code{\link{anal_prnTrend}} and
-#'   \code{\link{plot_prnTrend}} for trend analysis and visualization \cr
-#'   \code{\link{anal_pepNMF}}, \code{\link{anal_prnNMF}},
-#'   \code{\link{plot_pepNMFCon}}, \code{\link{plot_prnNMFCon}},
-#'   \code{\link{plot_pepNMFCoef}}, \code{\link{plot_prnNMFCoef}} and
-#'   \code{\link{plot_metaNMF}} for NMF analysis and visualization \cr
+#' *Custom databases* \cr
+#' [Uni2Entrez()] for lookups between UniProt accessions and Entrez IDs \cr
+#' [Ref2Entrez()] for lookups among RefSeq accessions, gene names, and Entrez
+#' IDs \cr
+#' [prepGO()] for gene ontology downloads \cr
+#' [prepMSig()] for molecular signatures \cr
+#' [prepString()] and [anal_prnString()] for STRING-DB \cr
 #'
-#'   \emph{Custom databases} \cr \code{\link{Uni2Entrez}} for lookups between
-#'   UniProt accessions and Entrez IDs \cr \code{\link{Ref2Entrez}} for lookups
-#'   among RefSeq accessions, gene names and Entrez IDs \cr
-#'  \code{\link{prepGO}} for \code{\href{http://current.geneontology.org/products/pages/downloads.html}{gene
-#'  ontology}} \cr
-#'  \code{\link{prepMSig}} for \href{https://data.broadinstitute.org/gsea-msigdb/msigdb/release/7.0/}{molecular
-#'  signatures} \cr
-#'   \code{\link{prepString}} and \code{\link{anal_prnString}} for STRING-DB \cr
+#' *Column keys in PSM, peptide, and protein outputs* \cr
+#' `system.file("extdata", "psm_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "peptide_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "protein_keys.txt", package = "proteoQ")`
 #'
-#'   \emph{Column keys in PSM, peptide and protein outputs} \cr
-#'   system.file("extdata", "psm_keys.txt", package = "proteoQ") \cr
-#'   system.file("extdata", "peptide_keys.txt", package = "proteoQ") \cr
-#'   system.file("extdata", "protein_keys.txt", package = "proteoQ") \cr
-#'
+#' @import dplyr ggplot2
 #' @export
-prnGSPAMap <- function (dat_dir = NULL, 
-                        gset_nms = c("go_sets", "c2_msig", "kinsub"), 
-                        gset_ids = NULL, grids = NULL, id_gspa = "entrez",
-                        is_subcellular = FALSE, 
-                        scale_log2r = TRUE, complete_cases = FALSE, 
-                        impute_na = FALSE, df = NULL, df2 = NULL, 
-                        filepath = NULL, filename = NULL, fml_nms = NULL, 
-                        adjP = FALSE, topn_labels = 20L, add_id_table = TRUE, 
-                        show_sig = "none", show_passed_only = TRUE, 
-                        gspval_cutoff = 1E-2, gslogFC_cutoff = log2(1.2), 
-                        show_gspa_cutoff_lines = TRUE, 
-                        topn_gsets = .Machine$integer.max, use_gl_bg = FALSE, 
-                        theme = NULL, ...) 
-{
-  if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
-  if (is.null(filepath)) filepath <- file.path(dat_dir, "Protein", "GSPA")
+prnGSPAMap <- function(
+    dat_dir = NULL,
+    gset_nms = c("go_sets", "c2_msig", "kinsub"),
+    gset_ids = NULL,
+    grids = NULL,
+    id_gspa = "entrez",
+    is_subcellular = FALSE,
+    scale_log2r = TRUE,
+    complete_cases = FALSE,
+    impute_na = FALSE,
+    df = NULL,
+    df2 = NULL,
+    filepath = NULL,
+    filename = NULL,
+    fml_nms = NULL,
+    adjP = FALSE,
+    topn_labels = 20L,
+    add_id_table = TRUE,
+    show_sig = "none",
+    show_passed_only = TRUE,
+    gspval_cutoff = 1e-2,
+    gslogFC_cutoff = log2(1.2),
+    show_gspa_cutoff_lines = TRUE,
+    topn_gsets = .Machine$integer.max,
+    use_gl_bg = FALSE,
+    theme = NULL,
+    ...) {
+  if (is.null(dat_dir)) {
+    dat_dir <- get_gl_dat_dir()
+  }
+  
+  if (is.null(filepath)) {
+    filepath <- file.path(dat_dir, "Protein", "GSPA")
+  }
   
   check_dots(c("id", "anal_type"), ...)
   
   check_depreciated_args(
-    list(c("pval_cutoff", "gspval_cutoff"), 
-         c("logFC_cutoff", "gslogFC_cutoff"), 
-         c("show_labels", "topn_labels")), ...)
+    list(
+      c("pval_cutoff", "gspval_cutoff"),
+      c("logFC_cutoff", "gslogFC_cutoff"),
+      c("show_labels", "topn_labels")
+    ),
+    ...
+  )
   
   scale_log2r <- match_prnSig_scale_log2r(
-    scale_log2r = scale_log2r, impute_na = impute_na)
+    scale_log2r = scale_log2r,
+    impute_na = impute_na
+  )
   
   id <- tryCatch(
-    match_call_arg("normPSM", "group_pep_by"), error = function(e) NA)
+    match_call_arg("normPSM", "group_pep_by"),
+    error = function(e) NA_character_
+  )
   
-  if (is.na(id)) {
+  if (length(id) != 1L || is.na(id)) {
     id <- tryCatch(
-      match_call_arg("makeProtDIANN", "group_pep_by"), 
-      error = function(e) NA)
+      match_call_arg("makeProtDIANN", "group_pep_by"),
+      error = function(e) NA_character_
+    )
   }
   
-  if (is.na(id)) {
+  if (length(id) != 1L || is.na(id)) {
     id <- "gene"
   }
   
-  stopifnot(id %in% c("prot_acc", "gene"), length(id) == 1L)
-  stopifnot(show_sig %in% c("none", "pVal", "qVal"), length(show_sig) == 1L)
+  if (!identical(length(id), 1L) || !(id %in% c("prot_acc", "gene"))) {
+    stop(
+      "'id' must be a single value of 'prot_acc' or 'gene'.",
+      call. = FALSE
+    )
+  }
+  
+  show_sig <- match.arg(show_sig, choices = c("none", "pVal", "qVal"))
+  if (!identical(length(show_sig), 1L)) {
+    stop("'show_sig' must be a single character string.", call. = FALSE)
+  }
+  
+  if (!is.numeric(topn_labels) || length(topn_labels) != 1L || is.na(topn_labels) || topn_labels < 0) {
+    stop(
+      "'topn_labels' must be a single non-negative number.",
+      call. = FALSE
+    )
+  }
   
   check_gset_nms(gset_nms)
   
-  dir.create(file.path(filepath, "log"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(
+    file.path(filepath, "log"),
+    recursive = TRUE,
+    showWarnings = FALSE
+  )
   
   reload_expts()
   
-  info_anal(df  = df, 
-            df2 = df2, 
-            id  = id, 
-            id_gspa = id_gspa,
-            filepath = filepath, 
-            filename = filename, 
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na, 
-            anal_type = "mapGSPA")(
-              fml_nms = fml_nms, 
-              gset_ids = gset_ids,
-              grids = grids, 
-              adjP = adjP, 
-              topn_labels = topn_labels, 
-              add_id_table = add_id_table, 
-              gspval_cutoff = gspval_cutoff, 
-              gslogFC_cutoff = gslogFC_cutoff, 
-              show_gspa_cutoff_lines = show_gspa_cutoff_lines, 
-              topn_gsets = topn_gsets, 
-              show_sig = show_sig,
-              show_passed_only = show_passed_only,
-              gset_nms = gset_nms, 
-              use_gl_bg = use_gl_bg, 
-              theme = theme, 
-              is_subcellular = is_subcellular, 
-              ...)
+  runner <- info_anal(
+    df = df,
+    df2 = df2,
+    id = id,
+    id_gspa = id_gspa,
+    filepath = filepath,
+    filename = filename,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = impute_na,
+    anal_type = "mapGSPA"
+  )
+  
+  runner(
+    fml_nms = fml_nms,
+    gset_ids = gset_ids,
+    grids = grids,
+    adjP = adjP,
+    topn_labels = topn_labels,
+    add_id_table = add_id_table,
+    gspval_cutoff = gspval_cutoff,
+    gslogFC_cutoff = gslogFC_cutoff,
+    show_gspa_cutoff_lines = show_gspa_cutoff_lines,
+    topn_gsets = topn_gsets,
+    show_sig = show_sig,
+    show_passed_only = show_passed_only,
+    gset_nms = gset_nms,
+    use_gl_bg = use_gl_bg,
+    theme = theme,
+    is_subcellular = is_subcellular,
+    ...
+  )
 }
 
 
 
-GeomTable <- ggproto(
+#' Custom `ggproto` Geometry for Embedding Tables Inside Plot Panels
+#'
+#' Renders a compact table grob centered on `(x, y)` within a `grid::viewport`
+#' scaled by `widthx` and `widthy`.
+#'
+#' @noRd
+GeomTable <- ggplot2::ggproto(
   "GeomTable",
-  Geom,
-  required_aes = c("x", "y",  "table"),
-  default_aes = aes(widthx = 10, widthy = 10, rownames = NA),
-  draw_key = draw_key_blank,
-  
+  ggplot2::Geom,
+  required_aes = c("x", "y", "table"),
+  default_aes = ggplot2::aes(widthx = 10, widthy = 10, rownames = NA),
+  draw_key = ggplot2::draw_key_blank,
   draw_panel = function(data, panel_scales, coord) {
-    if (nrow(data) != 1) {
-      stop(sprintf("only one table per panel allowed, got %s (%s)", 
-                   nrow(data), 
-                   as.character(data)), 
-           call. = FALSE)
+    if (!identical(nrow(data), 1L)) {
+      stop(
+        sprintf(
+          "Only one table per panel is allowed; got %d rows.",
+          nrow(data)
+        ),
+        call. = FALSE
+      )
     }
     
-    wx = data$widthx / 2
-    wy = data$widthy / 2
+    wx <- data$widthx / 2
+    wy <- data$widthy / 2
     
     corners <- data.frame(
-      x = c(data$x - wx, data$x + wx), 
-      y = c(data$y - wy, data$y + wy))
+      x = c(data$x - wx, data$x + wx),
+      y = c(data$y - wy, data$y + wy)
+    )
     
     d <- coord$transform(corners, panel_scales)
     
-    table = read.csv(text = data$table, header = TRUE)
-    if (!is.na(data$rownames)) {
-      rownames(table) <-
-        unlist(strsplit(data$rownames, "|", fixed = TRUE))
+    tbl <- utils::read.csv(text = data$table, header = TRUE)
+    
+    rnames_raw <- data$rownames
+    if (length(rnames_raw) == 1L && !is.na(rnames_raw) && nzchar(rnames_raw)) {
+      rnames <- unlist(strsplit(rnames_raw, "|", fixed = TRUE), use.names = FALSE)
+      if (length(rnames) == nrow(tbl)) {
+        rownames(tbl) <- rnames
+      }
     }
     
     x_rng <- range(d$x, na.rm = TRUE)
     y_rng <- range(d$y, na.rm = TRUE)
     
-    vp <- grid::viewport(x = mean(x_rng), y = mean(y_rng), 
-                         width = diff(x_rng), height = diff(y_rng), 
-                         just = c("center", "center"))
+    vp <- grid::viewport(
+      x = mean(x_rng),
+      y = mean(y_rng),
+      width = diff(x_rng),
+      height = diff(y_rng),
+      just = c("center", "center")
+    )
     
     grob <- gridExtra::tableGrob(
-      table, rows = NULL, cols = NULL,
-      theme = 
-        gridExtra::ttheme_minimal(core = list(fg_params=list(cex = .7)),
-                                  colhead = list(fg_params=list(cex = .7), 
-                                                 parse=TRUE),
-                                  rowhead = list(fg_params=list(cex = .7))))
-    grob$heights <- grob$heights*.6
+      tbl,
+      rows = NULL,
+      cols = NULL,
+      theme = gridExtra::ttheme_minimal(
+        core = list(fg_params = list(cex = 0.7)),
+        colhead = list(fg_params = list(cex = 0.7), parse = TRUE),
+        rowhead = list(fg_params = list(cex = 0.7))
+      )
+    )
     
-    ## add a line across the header
-    # grob <- gtable_add_grob(
-    #   grob,
-    #   grobs = segmentsGrob(y1 = unit(0, "npc"), gp = gpar(lwd = 2.0)),
-    #   t = 1,
-    #   b = 1,
-    #   l = 1,
-    #   r = ncol(d) + 1
-    # )
-    grid::editGrob(grob, vp = vp, name = paste(grob$name, facet_id()))
+    grob$heights <- grob$heights * 0.6
+    
+    grid::editGrob(
+      grob,
+      vp = vp,
+      name = paste0(grob$name, "_", facet_id())
+    )
   }
 )
 
-
+#' Generates Unique Suffixes for Panel Table Grobs
+#'
+#' @return Integer counter incremented on each call.
+#' @noRd
 facet_id <- local({
-  i <- 1
-  
+  idx <- 1L
   function() {
-    i <<- i + 1
-    i
+    idx <<- idx + 1L
+    idx
   }
 })
 

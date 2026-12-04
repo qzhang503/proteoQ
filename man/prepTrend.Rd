@@ -2,7 +2,7 @@
 % Please edit documentation in R/trends.R
 \name{prepTrend}
 \alias{prepTrend}
-\title{Prepare data for trend analysis.}
+\title{Prepares Data for Trend Analysis}
 \usage{
 prepTrend(
   dat_dir = NULL,
@@ -25,90 +25,80 @@ prepTrend(
 )
 }
 \arguments{
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Character string specifying the data directory path. Defaults to
+`get_gl_dat_dir()` when `NULL`.}
 
-\item{df}{The name of a primary data file. By default, it will be determined
-automatically after matching the types of data and analysis with an
-\code{id} among \code{c("pep_seq", "pep_seq_mod", "prot_acc", "gene")}. A
-primary file contains normalized peptide or protein data and is among
-\code{c("Peptide.txt", "Peptide_pVal.txt", "Peptide_impNA_pVal.txt",
-"Protein.txt", "Protein_pVal.txt", "protein_impNA_pVal.txt")}. For analyses
-require the fields of significance p-values, the \code{df} will be one of
-\code{c("Peptide_pVal.txt", "Peptide_impNA_pVal.txt", "Protein_pVal.txt",
-"protein_impNA_pVal.txt")}.}
+\item{df}{Input data frame or matrix passed to matrix preparation.}
 
-\item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
-\code{prot_acc} and \code{gene}.}
+\item{id}{Identifier column name used when preparing expression matrices.}
 
-\item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
-Samples corresponding to non-empty entries under \code{col_group} will be
-used for sample grouping in the indicated analysis. At the NULL default, the
-column key \code{Group} will be used. No data annotation by groups will be
-performed if the fields under the indicated group column is empty.}
+\item{col_group}{Column name in `label_scheme_sub` defining sample groups.}
 
-\item{col_order}{Character string to a column key in \code{expt_smry.xlsx}.
-Numeric values under which will be used for the left-to-right arrangement of
-samples in graphic outputs or top-to-bottom arrangement in text outputs. At
-the NULL default, the column key \code{Order} will be used. If values under
-column \code{Order} are left blank, samples will be ordered by their names.}
+\item{col_order}{Column name in `label_scheme_sub` defining group/sample
+ordering.}
 
-\item{col_fraction}{Only applicable to subcellular data analysis for
-  assessing fraction purity etc. Character string to a column key in
-  \code{expt_smry.xlsx} indicating subcellular fractions. No calculation of
-  subcellular location score at the \code{NULL} default.
+\item{col_fraction}{Column name specifying subcellular fractions for
+`calc_subcell_frac()`.}
 
-  Suggest, e.g., the corresponding column key \code{Fraction} in metadata.}
+\item{col_subtype}{Column name specifying subtypes for `calc_subcell_frac()`.}
 
-\item{col_subtype}{Only applicable to subcellular data analysis for assessing
-sub-group fraction purity etc. Character string to a column key in
-\code{expt_smry.xlsx} indicating sample subtypes linked to subcellular
-fractions. This is needed, e.g., when each subcellular fraction contain
-multiple subtypes of control, treated etc. and purity will be asssessed
-independently.}
+\item{label_scheme_sub}{Sample metadata data frame containing at least
+`Sample_ID`, `col_group`, and `col_order`.}
 
-\item{label_scheme_sub}{A data frame. Subset entries from \code{label_scheme}
-for selected samples.}
+\item{impute_group_na}{Logical scalar. If `TRUE`, estimates group baselines
+with `base_sigtest_y()` and imputes missing values with
+`impute_baseline_ints()` before splitting by group. Default is `TRUE`.}
 
-\item{impute_group_na}{Logical; if TRUE, impute (intensity) values that are
-exclusively NA under a sample group. The sample grouping is defined under
-\code{label_scheme}.}
+\item{scale_log2r}{Logical scalar passed to `prepDM()` to control `log2R`
+scaling. Default is `TRUE`.}
 
-\item{scale_log2r}{Logical; if TRUE, adjusts \code{log2FC} to the same scale
-of standard deviation across all samples. The default is TRUE. At
-\code{scale_log2r = NA}, the raw \code{log2FC} without normalization will
-be used.}
+\item{complete_cases}{Logical scalar (currently accepted for compatibility;
+not applied directly inside `prepTrend()`). Default is `FALSE`.}
 
-\item{complete_cases}{Logical; if TRUE, only cases that are complete with no
-missing values will be used. The default is FALSE.}
+\item{impute_na}{Logical scalar (currently accepted for compatibility;
+not applied directly inside `prepTrend()`). Default is `FALSE`.}
 
-\item{impute_na}{Logical; if TRUE, data with the imputation of missing values
-will be used. The default is FALSE.}
+\item{anal_type}{Analysis type label passed to `prepDM()`. Default is
+`"Trend"`.}
 
-\item{anal_type}{Character string; the type of analysis that are preset for
-method dispatch in function factories. The value will be determined
-automatically. Exemplary values include \code{anal_type = c("PCA",
-"Corrplot", "EucDist", "GSPA", "Heatmap", "Histogram", "MDS", "Model",
-"NMF", "Purge", "Trend", "LDA", ...)}.}
+\item{p_outlier}{Numeric threshold in `[0, 1)`. When `p_outlier < 1.0`,
+identifies row-wise outliers within each group via `locate_vec_outlier()`
+(`k = 1L`) in parallel and sets those entries to `NA_real_` in `dfsR` and
+`dfsI`. Default is `0.05`.}
 
-\item{p_outlier}{Type-I error in outlier assessment. Set p = 1.0 to skip
-outlier removals.}
+\item{group_renorm_by}{Grouping specification passed to `make_renorm_data()`
+for renormalization. Default is `NULL`.}
 
-\item{int_to_long}{Logical; if TRUE, pivot intensities to a long form.}
+\item{int_to_long}{Logical scalar. Accepted and returned via `dots` for
+downstream use when applicable. Default is `TRUE`.}
 
-\item{...}{\code{filter_}: Variable argument statements for the row
-filtration against data in a primary file linked to \code{df}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-\code{arrange_}: Variable argument statements for the row ordering against
-data in a primary file linked to \code{df}. See also \code{\link{prnHM}}
-for the format of \code{arrange_} statements. \cr \cr Additional arguments
-for \link[e1071]{cmeans}, \link[stats]{kmeans}, \link[cluster]{clara},
-\link[cluster]{pam}. Note that \code{centers} in \link[e1071]{cmeans} or
-\link[stats]{kmeans} is replaced with \code{n_clust}. The same applies to
-\code{k} in \link[cluster]{clara} or \link[cluster]{pam}. \cr With
-\link[e1071]{cmeans}, \code{m} is according to Schwaemmle and Jensen if not
-provided; \cr \code{x} is disabled with input data being determined
-automatically.}
+\item{...}{Additional arguments. Arguments named with `filter_` or `arrange_`
+prefixes are routed to `filters_in_call()` and `arrangers_in_call()`;
+remaining arguments are captured and returned in `dots`.}
+}
+\value{
+A named list containing:
+  \itemize{
+    \item `df_mean_log2r`, `df_mean_int`: Data frames of group-wise row
+      means ordered by `fcts` (with `NaN` converted to `NA_real_`).
+    \item `df_frac_purity`, `df_entropy`, `df_score_loc`, `sc_lookup`:
+      Subcellular fraction metrics returned by `calc_subcell_frac()` on
+      `df_mean_log2r` and `df_mean_int`.
+    \item `dfR`, `dfI`, `dfN`: Full prepared `log2R` and intensity matrices
+      after renormalization and optional baseline imputation, plus the
+      non-missing count summary `dfN`.
+    \item `dfsR`, `dfsI`: Lists of group-split `log2R` and intensity
+      matrices after optional outlier masking (`NA_real_`).
+    \item `grps`, `ugrps`, `sids`, `n_samples`, `fcts`, `label_scheme_sub`:
+      Group labels, unique groups, sample IDs, sample counts per group,
+      plot-ordered group names (`fcts_plot_ord`), and filtered/reordered
+      sample metadata.
+    \item `dots`: Remaining non-`filter_`/`arrange_` `...` expressions.
+  }
 }
 \description{
-Prepare data for trend analysis.
+Filters, orders, optionally normalizes and imputes missing values in
+expression data, masks detected outliers per group, computes ordered
+group-level `log2R` and intensity means, and calculates subcellular
+fraction metrics prior to trend clustering.
 }

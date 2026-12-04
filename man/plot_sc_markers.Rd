@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{plot_sc_markers}
 \alias{plot_sc_markers}
-\title{Helper of plotting subcellular markers.}
+\title{Helper for plotting subcellular marker proteins on UMAP.}
 \usage{
 plot_sc_markers(
   polygons = NULL,
@@ -40,44 +40,81 @@ plot_sc_markers(
 )
 }
 \arguments{
-\item{polygons}{The vertices of polygons.}
+\item{polygons}{Optional list of polygon vertices defining regions by subtype
+and fraction.}
 
-\item{draw_polygon}{Logical; draw polygon or not.}
+\item{draw_polygon}{Logical or named logical vector indicating whether to draw
+polygons.}
 
-\item{df}{Background data.}
+\item{df}{Data frame combining UMAP coordinates, marker annotations, and
+metadata.}
 
-\item{id}{An identifier.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{col_x}{The column key of X-axis.}
+\item{col_x}{Column key for the X-axis.}
 
-\item{col_fraction}{The column key in metadata to subcellular fractions.}
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
+\item{levels_fraction}{Factor levels of subcellular fractions or
+compartments.}
 
-\item{col_subtype}{Column key of sample types.}
+\item{col_subtype}{Column key of sample subtypes.}
 
-\item{levels_subtype}{The levels of sub_type.}
+\item{levels_subtype}{Factor levels of sample subtypes.}
 
-\item{levels_ref_compartments}{The factor levels of subcellular
-compartments. Set \code{levels_ref_compartments = NULL} for automatic
-determination.}
+\item{col_ref}{Column name in reference marker data encoding compartment
+classes; one of \code{"location"} or \code{"location_slim3"}.}
 
-\item{colors_ref}{A color scheme.}
+\item{levels_ref_compartments}{Factor levels of subcellular compartments. Set
+\code{levels_ref_compartments = NULL} for automatic determination.}
 
-\item{dat_dir}{A workding directory.}
+\item{colors_ref}{Color scheme mapping reference compartments to colors.}
 
-\item{filepath}{A file path to inputs and outputs.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{break_width}{The width of X and Y breaks.}
+\item{filepath}{File path for inputs and outputs. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 
-\item{hide_grids}{Logical; hide grid lines or not.}
+\item{fn_prefix}{Output filename prefix.}
 
-\item{drop}{Drop unknown levels or not.}
+\item{fn_suffix}{Output filename suffix (e.g., \code{"png"}).}
 
-\item{wrap_facet}{Logical; wrap_facet or not.}
+\item{xmin}{Minimum axis limit for UMAP 1.}
 
-\item{ext}{An file name extension.}
+\item{xmax}{Maximum axis limit for UMAP 1.}
+
+\item{ymin}{Minimum axis limit for UMAP 2.}
+
+\item{ymax}{Maximum axis limit for UMAP 2.}
+
+\item{ncol}{Number of facet columns.}
+
+\item{nrow}{Number of facet rows.}
+
+\item{width}{Plot width in inches.}
+
+\item{height}{Plot height in inches.}
+
+\item{dpi}{Plot resolution in dots per inch.}
+
+\item{alpha}{Numeric transparency level in \code{[0, 1]} passed to
+\code{ggplot2}.}
+
+\item{break_width}{Numeric interval for axis breaks.}
+
+\item{hide_grids}{Logical; whether to hide plot grid lines.}
+
+\item{drop}{Logical; whether to drop unused factor levels in scales or
+facets.}
+
+\item{wrap_facet}{Logical; whether to wrap panels into facets.}
+
+\item{wrap_facets_by}{Column name used for faceting when
+\code{wrap_facet = TRUE}.}
+
+\item{...}{Additional arguments passed to
+\code{plot_sc_markers_by_subtype()}.}
 }
 \description{
-Helper of plotting subcellular markers.
+Helper for plotting subcellular marker proteins on UMAP.
 }

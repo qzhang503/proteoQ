@@ -21,29 +21,42 @@ cluster_svmprobs(
 )
 }
 \arguments{
-\item{df_prob}{A data frame of SVM classification (column \code{svm}),
-probabilities (column \code{purity}) and localization scores (column
+\item{df_prob}{Data frame of SVM classification (column \code{svm}),
+probabilities (column \code{purity}), and localization scores (column
 \code{loc_score}).}
 
-\item{col_score}{The column key of localization scores.}
+\item{sub_type}{Optional label of the sample subtype being clustered.}
 
-\item{dat_dir}{The working directory.}
+\item{col_score}{Column key of localization scores or probabilities
+(\code{"loc_score"} or \code{"purity"}).}
 
-\item{filepath}{A filepath for inputs and outputs.}
+\item{col_fraction}{Column key identifying subcellular compartments or
+fractions.}
+
+\item{dat_dir}{Working directory. Defaults to \code{get_gl_dat_dir()}.}
+
+\item{filepath}{File path for inputs and outputs. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 
 \item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
-\code{prot_acc} and \code{gene}.}
+\code{prot_acc}, and \code{gene}.}
 
-\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
-\code{n_clust = 16:36} is used.}
+\item{n_clust}{Vector or range of numbers of clusters (required; cannot be
+\code{NULL}).}
 
-\item{choice}{A clustering method.}
+\item{choice}{Clustering method; one of \code{"cmeans"}, \code{"clara"},
+\code{"kmeans"}, \code{"pam"}, or \code{"fanny"}.}
 
-\item{scale}{Logical; scale data or not.}
+\item{scale}{Logical; if \code{TRUE}, divide each row by its row sum prior
+to clustering.}
 
-\item{use_cache}{Logical; use cache or not.}
+\item{use_cache}{Logical; if \code{TRUE}, load cached clustering results from
+\code{trendRes.rds} when available.}
+
+\item{...}{Additional arguments passed to clustering helpers.}
 }
 \description{
-Cluster SVM probabilities for a given sample sub-type using an unsupervised
-method.
+Reshapes SVM probability or localization score tables into a wide matrix,
+optionally normalizes rows, runs unsupervised clustering across \code{n_clust},
+joins back \code{df_prob}, and caches the result.
 }

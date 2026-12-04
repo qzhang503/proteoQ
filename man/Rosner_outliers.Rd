@@ -2,19 +2,25 @@
 % Please edit documentation in R/outliers.R
 \name{Rosner_outliers}
 \alias{Rosner_outliers}
-\title{Outlier removals with Rosner's method}
+\title{Detect outliers in a numeric vector using Rosner's test.}
 \usage{
 Rosner_outliers(x, k = 1L, alpha = 0.05, warn = FALSE)
 }
 \arguments{
-\item{x}{A numeric vector.}
+\item{x}{Numeric vector to test for outliers.}
 
-\item{k}{The number of suspected outliers.}
+\item{k}{Integer number of suspected outliers.}
 
-\item{alpha}{The level of type-I error.}
+\item{alpha}{Significance level (type-I error rate).}
 
-\item{warn}{Logical; show warning message or not.}
+\item{warn}{Logical; whether to show warning messages from
+\code{EnvStats::rosnerTest}.}
+}
+\value{
+The numeric vector \code{x} with detected outliers replaced by
+  \code{NA_real_}.
 }
 \description{
-Outlier removals with Rosner's method
+Runs \code{EnvStats::rosnerTest} when \code{x} has at least 10 unique
+values and sets any identified outlier positions to \code{NA_real_}.
 }

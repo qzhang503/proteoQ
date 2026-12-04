@@ -2,7 +2,7 @@
 % Please edit documentation in R/trends.R
 \name{analTrend}
 \alias{analTrend}
-\title{Trend analysis.}
+\title{Trend Analysis}
 \usage{
 analTrend(
   df = NULL,
@@ -42,7 +42,8 @@ require the fields of significance p-values, the \code{df} will be one of
 \item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
 \code{prot_acc} and \code{gene}.}
 
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Character scalar. Path to the data directory. If `NULL`,
+defaults to [get_gl_dat_dir()].}
 
 \item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
 Samples corresponding to non-empty entries under \code{col_group} will be
@@ -56,43 +57,36 @@ samples in graphic outputs or top-to-bottom arrangement in text outputs. At
 the NULL default, the column key \code{Order} will be used. If values under
 column \code{Order} are left blank, samples will be ordered by their names.}
 
-\item{col_fraction}{Only applicable to subcellular data analysis for
-  assessing fraction purity etc. Character string to a column key in
-  \code{expt_smry.xlsx} indicating subcellular fractions. No calculation of
-  subcellular location score at the \code{NULL} default.
+\item{col_fraction}{Character scalar naming a column in `expt_smry.xlsx`
+indicating subcellular fractions for fraction purity assessment. `NULL`
+skips subcellular location score calculation.}
 
-  Suggest, e.g., the corresponding column key \code{Fraction} in metadata.}
-
-\item{col_subtype}{Only applicable to subcellular data analysis for assessing
-sub-group fraction purity etc. Character string to a column key in
-\code{expt_smry.xlsx} indicating sample subtypes linked to subcellular
-fractions. This is needed, e.g., when each subcellular fraction contain
-multiple subtypes of control, treated etc. and purity will be asssessed
-independently.}
+\item{col_subtype}{Character scalar naming a column in `expt_smry.xlsx`
+indicating sample subtypes within subcellular fractions when purity is
+assessed independently per subtype.}
 
 \item{label_scheme_sub}{A data frame. Subset entries from \code{label_scheme}
 for selected samples.}
 
-\item{cluster_data}{Logical; to cluster data or not. The default is
-\code{TRUE}. Set \code{cluster_data = FALSE} To return only aggregated
-log2Ratio and intensity data without further clustering.}
+\item{cluster_data}{Logical. If `TRUE`, runs unsupervised clustering. Set to
+`FALSE` to return aggregated `log2Ratio` and intensity data without
+clustering. Default is `TRUE`.}
 
-\item{choice}{Character string; the clustering method in \code{c("cmeans",
-"clara", "kmeans", "pam", "fanny")}. The default is "cmeans".}
+\item{choice}{Character scalar specifying the clustering algorithm. Must be
+one of `"cmeans"`, `"clara"`, `"kmeans"`, `"pam"`, or `"fanny"`. Default
+is `"cmeans"`.}
 
-\item{group_data_by}{The type of values (\code{"ratio"} or
-\code{"intensity"})for clustering. \code{log2Ratio} are used at
-\code{group_data_by = "ratio"} and apex-normalized intensity at
-\code{group_data_by = "intensity"}.}
+\item{group_data_by}{Character scalar specifying whether clustering uses
+`"ratio"` (`log2Ratio`) or `"intensity"` (apex-normalized intensity).
+Default is `"ratio"`.}
 
-\item{n_clust}{Numeric vector; the number(s) of clusters that data will be
-divided into. At the NULL default, it will be determined by the gap method
-in \code{\link[cluster]{clusGap}}. The \code{n_clust} overwrites the
-argument \code{centers} in \code{\link[e1071]{cmeans}}.}
+\item{n_clust}{Numeric vector specifying cluster count(s). If `NULL`, the
+number of clusters is estimated via [cluster::clusGap()]. Overrides
+`centers` in [e1071::cmeans()] or [stats::kmeans()] and `k` in
+[cluster::clara()] or [cluster::pam()].}
 
-\item{impute_group_na}{Logical; if TRUE, impute (intensity) values that are
-exclusively NA under a sample group. The sample grouping is defined under
-\code{label_scheme}.}
+\item{impute_group_na}{Logical; if `TRUE`, impute intensity values that are
+exclusively `NA` within a sample group defined in `label_scheme`.}
 
 \item{scale_log2r}{Logical; if TRUE, adjusts \code{log2FC} to the same scale
 of standard deviation across all samples. The default is TRUE. At
@@ -102,13 +96,14 @@ be used.}
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}
 
-\item{impute_na}{Logical; if TRUE, data with the imputation of missing values
-will be used. The default is FALSE.}
+\item{impute_na}{Logical. If `TRUE`, uses data with imputed missing values.
+Default is `FALSE`.}
 
-\item{p_outlier}{Type-I error in outlier assessment. Set p = 1.0 to skip
-outlier removals.}
+\item{p_outlier}{Numeric scalar specifying the Type-I error threshold for
+outlier assessment. Set to `1.0` to skip outlier removal. Default is `0.05`.}
 
-\item{filepath}{Use system default.}
+\item{filepath}{Character scalar specifying the output directory path. If
+`NULL`, defaults to `file.path(dat_dir, "Protein", "Trend")`.}
 
 \item{filename}{A representative file name to outputs. By default, it will be
 determined automatically by the name of the current call.}
@@ -119,20 +114,26 @@ automatically. Exemplary values include \code{anal_type = c("PCA",
 "Corrplot", "EucDist", "GSPA", "Heatmap", "Histogram", "MDS", "Model",
 "NMF", "Purge", "Trend", "LDA", ...)}.}
 
-\item{...}{\code{filter_}: Variable argument statements for the row
-filtration against data in a primary file linked to \code{df}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-\code{arrange_}: Variable argument statements for the row ordering against
-data in a primary file linked to \code{df}. See also \code{\link{prnHM}}
-for the format of \code{arrange_} statements. \cr \cr Additional arguments
-for \link[e1071]{cmeans}, \link[stats]{kmeans}, \link[cluster]{clara},
-\link[cluster]{pam}. Note that \code{centers} in \link[e1071]{cmeans} or
-\link[stats]{kmeans} is replaced with \code{n_clust}. The same applies to
-\code{k} in \link[cluster]{clara} or \link[cluster]{pam}. \cr With
-\link[e1071]{cmeans}, \code{m} is according to Schwaemmle and Jensen if not
-provided; \cr \code{x} is disabled with input data being determined
-automatically.}
+\item{...}{Additional arguments:
+- `filter_`: Row-filtering expressions against the linked primary table; see
+  [normPSM()].
+- `arrange_`: Row-ordering expressions against the linked primary table; see
+  [prnHM()].
+- Algorithm-specific arguments forwarded to [e1071::cmeans()],
+  [stats::kmeans()], [cluster::clara()], or [cluster::pam()]. For
+  [e1071::cmeans()], `m` follows Schwaemmle and Jensen when omitted, and
+  `x` is determined automatically.}
+}
+\value{
+A list of data frames (one per cluster count in `n_clust`) returned
+  invisibly, or a list with `log2R`, `Intensity`, and `res` when
+  `cluster_data = FALSE`.
 }
 \description{
-Trend analysis.
+Aggregates expression profiles across groups and performs unsupervised
+clustering on `log2FC` or `Intensity` values, with optional subcellular
+fraction purity, localization score, and entropy calculations.
+}
+\details{
+When `impute_na = FALSE`, `complete_cases` is forced to `TRUE`.
 }

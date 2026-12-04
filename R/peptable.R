@@ -4747,7 +4747,7 @@ makePepDIANNs <- function (
   # Add intensity and log2Ratio fields
   cols <- grepl("^I000 \\(", colnames(df))
   dfr  <- dfy <- df[, cols, drop = FALSE]
-  dfrz <- dfrn <- dfr <- sweep(dfr, 1,rowMeans(dfr, na.rm = TRUE), "/") |>
+  dfrz <- dfrn <- dfr <- sweep(dfr, 1, rowMeans(dfr, na.rm = TRUE), "/") |>
     log2() |>
     dplyr::mutate_all(function (x) replace(x, is.infinite(x), NA_real_))
   
@@ -4806,305 +4806,319 @@ rm_diann_empties_long <- function (
 }
 
 
-#' Makes DIANN peptide table.
-#' 
-#' @inheritParams normPSM
-#' @param ... Additional arguments.
+#' Makes a DIA-NN Peptide Table
+#'
+#' Reads a combined DIA-NN precursor matrix (`report.pr_matrix*.tsv`), merges
+#' LC-MS runs and charge states, annotates proteins and peptide positions,
+#' computes normalized intensities, log2 ratios, and z-scores, and writes
+#' peptide-level output tables.
+#'
+#' @param dat_dir Character scalar. Path to the data directory containing
+#'   `label_scheme_full.rda` and the DIA-NN report matrix. If `NULL`, defaults
+#'   to [get_gl_dat_dir()].
+#' @param group_pep_by Character scalar specifying the column used to count
+#'   peptides per group (`prot_n_pep`). Must be one of `"gene"` or `"prot_acc"`.
+#' @param fasta Character scalar or path to a FASTA database used for protein
+#'   and peptide position annotation. Cannot be `NULL`.
+#' @param entrez Optional Entrez annotation object or path passed to
+#'   [annotPrn()].
+#' @param use_lowercase_aa Logical. If `TRUE`, formats modified amino acids in
+#'   lowercase via [add_diann_pepseqmod()]. Default is `FALSE`.
+#' @param ... Additional arguments captured for call logging.
+#'
+#' @details
+#' Expects `label_scheme_full.rda` and a single matching
+#' `report.pr_matrix.*\\.tsv$` file inside `dat_dir`. Creates a `Peptide/`
+#' subdirectory under `dat_dir` and writes:
+#' - `Peptide/Peptide.txt`: Annotated peptide table with intensity, `log2_R*`,
+#'   `N_*`, and `Z_*` columns.
+#' - `Peptide/prot_n_pep.txt`: Peptide count summary grouped by `group_pep_by`.
+#'
+#' @return Invisibly returns the processed peptide data frame (`df`).
 #' @export
-makePepDIANN <- function (
-    dat_dir = NULL, group_pep_by = c("gene", "prot_acc"), 
-    fasta = NULL, entrez = NULL, use_lowercase_aa  = FALSE, 
-    ...)
-{
+makePepDIANN <- function(
+    dat_dir = NULL,
+    group_pep_by = c("gene", "prot_acc"),
+    fasta = NULL,
+    entrez = NULL,
+    use_lowercase_aa = FALSE,
+    ...) {
+  dots <- rlang::enexprs(...)
+  
   on.exit(
-    if (exists(".saveCall", envir = environment()) && .saveCall) {
-      mget(names(formals()), envir = environment(), inherits = FALSE) |>
-        c(dots) |>
+    if (exists(".saveCall", envir = environment()) && isTRUE(.saveCall)) {
+      c(as.list(environment())[names(formals())], dots) |>
         save_call("makePepDIANN")
-    }, add = TRUE)
+    },
+    add = TRUE
+  )
   
   group_pep_by <- match.arg(group_pep_by)
-  
-  dots <- rlang::enexprs(...)
   
   if (is.null(dat_dir)) {
     dat_dir <- get_gl_dat_dir()
   }
   
   if (is.null(fasta)) {
-    stop("Argument 'fasta' cannot be NULL.")
+    stop("Argument 'fasta' cannot be NULL or empty.", call. = FALSE)
   }
   
-  if (!dir.exists(out_path <- file.path(dat_dir, "Peptide"))) {
-    dir.create(out_path, showWarnings = FALSE)
+  out_path <- file.path(dat_dir, "Peptide")
+  if (!dir.exists(out_path)) {
+    dir.create(out_path, recursive = TRUE, showWarnings = FALSE)
   }
-
-  if (!file.exists(fn_meta <- file.path(dat_dir, "label_scheme_full.rda"))) {
-    stop("File not found: '", fn_meta, "'. Run 'load_expts' first.")
+  
+  fn_meta <- file.path(dat_dir, "label_scheme_full.rda")
+  if (!file.exists(fn_meta)) {
+    stop("File not found: '", fn_meta, "'. Run 'load_expts' first.", call. = FALSE)
   }
-  load(fn_meta)
+  meta_env <- new.env(parent = emptyenv())
+  load(fn_meta, envir = meta_env)
+  label_scheme_full <- meta_env[["label_scheme_full"]]
   
   pat_diann <- "report.pr_matrix.*\\.tsv$"
-  fns_diann <- list.files(dat_dir, pattern = pat_diann)
+  fns_diann <- list.files(dat_dir, pattern = pat_diann, full.names = TRUE)
   n_files <- length(fns_diann)
   
-  if (!n_files) {
-    stop("File(s) not found: '", pat_diann, "'. Copy the file to ", dat_dir, ".")
+  if (n_files == 0L) {
+    stop(
+      "File(s) not found matching '", pat_diann, "'. Copy the file to ", dat_dir, ".",
+      call. = FALSE
+    )
   } else if (n_files > 1L) {
-    stop("Multiple input files found. Need to perform a combined search.")
-  }
-
-  fns_diann <- file.path(dat_dir, fns_diann)
-  pat_raw <- "(\\.raw$|\\.d$|_uncalibrated\\.mzML$)"
-  
-  # Only one combined search results allowed since MBR
-  if (TRUE) {
-    fn_diann <- fns_diann[[1]]
+    stop("Multiple input files found. Need to perform a combined search.", call. = FALSE)
   }
   
-  df <- fn_diann |>
-    readr::read_tsv() |>
+  df <- fns_diann[[1L]] |>
+    readr::read_tsv(show_col_types = FALSE) |>
     dplyr::rename(
-      prot_acc  = Protein.Group, 
-      prot_accs = Protein.Ids, 
-      genes     = Genes,
-      pep_razor_unique = Proteotypic, 
-      pep_seq      = Stripped.Sequence, 
-      pep_seq_mod  = Modified.Sequence, 
-      pep_exp_z    = Precursor.Charge, 
-      pep_seq_modz = Precursor.Id) |>
-    # Unexpected ";"
-    dplyr::mutate(prot_acc = sub(";.*", "", .data[["prot_acc"]])) 
+      prot_acc         = Protein.Group,
+      prot_accs        = Protein.Ids,
+      genes            = Genes,
+      pep_razor_unique = Proteotypic,
+      pep_seq          = Stripped.Sequence,
+      pep_seq_mod      = Modified.Sequence,
+      pep_exp_z        = Precursor.Charge,
+      pep_seq_modz     = Precursor.Id
+    ) |>
+    dplyr::mutate(prot_acc = sub(";.*", "", .data[["prot_acc"]]))
   
   df <- rm_diann_empties(df, label_scheme_full)
   
-  # Annotate proteins
-  df[["All Mapped Proteins"]] <- df[["All Mapped Genes"]] <- NULL
-  df[["Protein.Names"]] <- df[["First.Protein.Description"]] <- NULL
+  # Drop redundant DIA-NN annotation columns before re-annotating
+  drop_cols <- intersect(
+    c("All Mapped Proteins", "All Mapped Genes", "Protein.Names", "First.Protein.Description"),
+    names(df)
+  )
+  df[drop_cols] <- NULL
   
-  # Merge duplicated LCMS
+  # Merge duplicated LC-MS runs
   df <- aggrLCMS_DIANN(df)
   
-  # Not expected
-  if (FALSE) {
-    df <- local({
-      rows <- grepl(";", df[["prot_acc"]])
-      dfx <- df[rows, ]
-      df[rows, "prot_acc"] <- sub(";.*?", "", dfx[["prot_acc"]])
-      
-      df
-    })
-  }
-
-  # Handles signal peptides
-  df <- local({
-    # Note: column 'gene' not yet available
-    rows <- grepl("\\.\\d+$", df[["prot_acc"]])
-    
-    if (sum(rows)) {
-      df[["pep_is_signal"]] <- FALSE
-      dfx <- df[rows, ]
-      dfx[["pep_is_signal"]] <- TRUE
-      dfx[["prot_acc"]] <- gsub("\\.\\d+$", "", dfx[["prot_acc"]])
-      dfx[["prot_accs"]] <- gsub("\\.[0-9]{3}", "", dfx[["prot_accs"]])
-      dfx[["genes"]] <- gsub("\\.[0-9]{3}", "", dfx[["genes"]])
-      
-      df[rows, ] <- dfx
+  # Normalize special sequence/region suffixes (e.g., signal or transit peptides)
+  signal_pat <- "\\.(peptide|nt_pro_left|nt_pro_right|nt_signal_left|nt_signal_right|transit)$"
+  signal_rows <- grepl(signal_pat, df[["prot_acc"]])
+  df[["pep_is_signal"]] <- signal_rows
+  
+  if (any(signal_rows)) {
+    for (col in intersect(c("prot_acc", "prot_accs", "genes"), names(df))) {
+      df[[col]][signal_rows] <- gsub(signal_pat, "", df[[col]][signal_rows])
     }
-    
-    df
-  })
-  
-  df <- annotPrn(df, fasta = fasta, entrez = entrez)
-  
-  # DIA-NN already collapses pep_seq rows
-  if (FALSE) {
-    # to get literal unique to FASTA database
-    load(file.path(dat_dir, "fasta_db.rda"))
-    
-    dfx <- df[, c("prot_acc", "pep_seq")] |>
-      unique() |>
-      mzion::groupProts()
-    df <- df |>
-      dplyr::select(-dplyr::one_of("pep_razor_unique")) |>
-      dplyr::left_join(
-        unique(dfx[, c("pep_seq", "pep_literal_unique", "pep_razor_unique")]), 
-        by = c("pep_seq"))
-    df <- df |>
-      dplyr::relocate("pep_literal_unique", .after = "pep_seq_mod") |>
-      dplyr::relocate("pep_razor_unique", .after = "pep_seq_mod")
-    rm(list = "dfx")
   }
   
-  # Annotate peptides
-  df <- df |>
-    annotPeppos() |> # NA pep_start if 'prot_acc' not found in FASTA
+  # Annotate proteins and peptide positions
+  df <- annotPrn(df, fasta = fasta, entrez = entrez) |>
+    annotPeppos() |>
     reloc_col_before("pep_seq", "pep_res_after") |>
-    reloc_col_before("pep_res_before", "pep_seq")
-  
-  df <- df |>
+    reloc_col_before("pep_res_before", "pep_seq") |>
     dplyr::mutate(
-      pep_seq_mod = ifelse(is.na(pep_seq_mod), pep_seq, pep_seq_mod)) |>
+      pep_seq_mod = dplyr::if_else(
+        is.na(.data[["pep_seq_mod"]]),
+        .data[["pep_seq"]],
+        .data[["pep_seq_mod"]]
+      )
+    ) |>
     add_diann_pepseqmod(use_lowercase_aa) |>
-    dplyr::mutate(pep_seq_modz = paste0(pep_seq_mod, "@", pep_exp_z))
-
-  # df <- df |> dplyr::filter(!duplicated(pep_seq_mod))
-
-  # Collapse charge states (requires columns 'I000')
+    dplyr::mutate(
+      pep_seq_modz = paste0(.data[["pep_seq_mod"]], "@", .data[["pep_exp_z"]])
+    )
+  
+  # Collapse charge states (requires 'I000 ...' intensity columns)
   df <- groupMZPepZ2(df)
   
-  # Add counts of non-NA values
-  pat_int <- "^I[0-9]{3}[NC]{0,1}"
-  count_nna <- df |>
+  # Count non-missing intensity values excluding reference and empty channels
+  pat_int <- "^I[0-9]{3}[NC]?\\s"
+  excl_pat <- "^I[0-9]{3}[NC]?\\s\\((Ref|Empty)\\.[0-9]+\\)$"
+  count_nna_df <- df |>
     dplyr::select(dplyr::matches(pat_int)) |>
-    dplyr::select(-dplyr::matches(paste0(pat_int, "\\s\\(Ref\\.[0-9]+\\)$"))) |>
-    dplyr::select(-dplyr::matches(paste0(pat_int, "\\s\\(Empty\\.[0-9]+\\)$")))
-  df$count_nna <- rowSums(!is.na(count_nna))
+    dplyr::select(-dplyr::matches(excl_pat))
+  df[["count_nna"]] <- rowSums(!is.na(count_nna_df))
   
-  # Move intensity columns to the last
-  cols <- dirname(colnames(df)) != "."
-  df   <- dplyr::bind_cols(df[, !cols, drop = FALSE], df[, cols, drop = FALSE])
-  cols <- grepl("^I000 \\(", colnames(df))
-  df   <- dplyr::bind_cols(df[, !cols, drop = FALSE], df[, cols, drop = FALSE])
-
-  # Add intensity and log2Ratio fields
-  cols <- grepl("^I000 \\(", colnames(df))
-  dfr  <- dfy <- df[, cols, drop = FALSE]
-  dfrz <- dfrn <- dfr <- sweep(dfr, 1,rowMeans(dfr, na.rm = TRUE), "/") |>
+  # Reorder non-path columns ahead of path-like columns, then group 'I000 (' at the end
+  is_path <- dirname(colnames(df)) != "."
+  df <- dplyr::bind_cols(df[, !is_path, drop = FALSE], df[, is_path, drop = FALSE])
+  
+  int_cols <- grepl("^I000 \\(", colnames(df))
+  dfr <- dfy <- df[, int_cols, drop = FALSE]
+  
+  dfr <- sweep(dfr, 1L, rowMeans(dfr, na.rm = TRUE), "/") |>
     log2() |>
-    dplyr::mutate_all(function (x) replace(x, is.infinite(x), NA_real_))
-  
-  colnames(dfy)  <- paste0("N_", colnames(dfy))
-  colnames(dfr)  <- gsub("^I", "log2_R", names(dfr))
-  colnames(dfrn) <- paste0("N_", colnames(dfr))
-  colnames(dfrz) <- paste0("Z_", colnames(dfr))
-
-  dfy <- dfy |>
     dplyr::mutate(
-      mean_lint = log10(rowMeans(dfy, na.rm = TRUE)), 
-      mean_lint = ifelse(is.infinite(mean_lint), NA_real_, mean_lint), 
-      mean_lint = round(mean_lint, digits = 2L))
+      dplyr::across(
+        dplyr::everything(),
+        function(col_vals) ifelse(is.finite(col_vals), col_vals, NA_real_)
+      )
+    )
   
-  df <- dplyr::bind_cols(df[, !cols, drop = FALSE], df[, cols, drop = FALSE])
+  df <- dplyr::bind_cols(df[, !int_cols, drop = FALSE], df[, int_cols, drop = FALSE])
+  colnames(dfy)  <- paste0("N_", colnames(dfy))
+  colnames(dfr)  <- sub("^I", "log2_R", colnames(dfr))
+  
+  dfrn <- dfr
+  dfrz <- dfr
+  colnames(dfrn) <- paste0("N_", colnames(dfrn))
+  colnames(dfrz) <- paste0("Z_", colnames(dfrz))
+  
+  mean_lint_raw <- log10(rowMeans(dfy, na.rm = TRUE))
+  dfy[["mean_lint"]] <- round(
+    ifelse(is.finite(mean_lint_raw), mean_lint_raw, NA_real_),
+    digits = 2L
+  )
+  
   df <- dplyr::bind_cols(df, dfy, dfr, dfrn, dfrz) |>
     reloc_col_after("mean_lint", "pep_exp_z")
   
   df[["pep_seq_modz"]] <- NULL
-  # df[["pep_exp_z"]] <- NULL
-
-  # Add quality columns
-  prot_n_pep <- df[, group_pep_by, drop = FALSE] |>
-    # unique() |>
-    dplyr::group_by(!!rlang::sym(group_pep_by)) |>
-    dplyr::summarise(prot_n_pep = dplyr::n())
+  
+  # Count peptides per protein/gene group
+  prot_n_pep <- df |>
+    dplyr::group_by(.data[[group_pep_by]]) |>
+    dplyr::summarise(prot_n_pep = dplyr::n(), .groups = "drop")
   
   df <- df |>
     dplyr::left_join(prot_n_pep, by = group_pep_by) |>
     reloc_col_after("prot_n_pep", "prot_desc")
-
-  ## Outputs
+  
+  # Write output tables
   readr::write_tsv(df, file.path(out_path, "Peptide.txt"))
   readr::write_tsv(prot_n_pep, file.path(out_path, "prot_n_pep.txt"))
   
   .saveCall <- TRUE
-  
   invisible(df)
 }
 
 
-#' Make DIANN protein table.
+#' Makes a DIA-NN Protein Table
 #'
-#' @inheritParams normPSM
-#' @param add_ibaq Logical; adds iBAQ value or not.
-#' @param type_int Character string; the type of intensities for iBAQ
-#'   calculations. The value is either \code{I} or \code{N_I}.
-#' @param ... Additional arguments.
+#' Reads a DIA-NN gene- or protein-group matrix (`report.gg_matrix*.tsv` or
+#' `report.pg_matrix*.tsv`), aggregates LC-MS runs, computes normalized
+#' intensities, log2 ratios, and z-scores, joins protein/gene annotations and
+#' peptide counts, and optionally calculates iBAQ values.
+#'
+#' @param dat_dir Character scalar. Path to the data directory containing
+#'   `label_scheme_full.rda`, `acc_lookup.rda`, `Peptide/prot_n_pep.txt`, and
+#'   the DIA-NN matrix file. If `NULL`, defaults to [get_gl_dat_dir()].
+#' @param fasta Character scalar or path(s) to FASTA database file(s) used for
+#'   tryptic peptide counting when `add_ibaq = TRUE`.
+#' @param add_ibaq Logical. If `TRUE`, computes iBAQ values from `fasta` and
+#'   writes `iBAQ.txt` to `dat_dir`. Default is `TRUE`.
+#' @param type_int Character scalar specifying the intensity prefix used for
+#'   iBAQ calculations. Must be `"N_I"` or `"I"`. Default is `"N_I"`.
+#' @param ... Additional arguments captured for call logging.
+#'
+#' @details
+#' Determines grouping (`"gene"` or `"prot_acc"`) from the `group_pep_by`
+#' argument used in `makePepDIANN` (defaulting to `"gene"`). Reads
+#' `report.gg_matrix*.tsv` when grouped by `"gene"` or `report.pg_matrix*.tsv`
+#' when grouped by `"prot_acc"`, joins `acc_lookup` and `Peptide/prot_n_pep.txt`,
+#' and writes `Protein/Protein.txt` under `dat_dir`.
+#'
+#' @return Invisibly returns the processed protein data frame (`df`).
 #' @export
-makeProtDIANN <- function (dat_dir = NULL, # group_pep_by = "gene", 
-                           fasta = NULL, 
-                           add_ibaq = TRUE, type_int = c("N_I", "I"), ...)
-{
-  on.exit(
-    if (exists(".saveCall", envir = environment()) && .saveCall) {
-      mget(names(formals()), envir = environment(), inherits = FALSE) |>
-        c(dots) |>
-        save_call("makeProtDIANN")
-    }, add = TRUE)
+makeProtDIANN <- function(
+    dat_dir = NULL,
+    fasta = NULL,
+    add_ibaq = TRUE,
+    type_int = c("N_I", "I"),
+    ...) {
+  dots <- rlang::enexprs(...)
   
-  fmls <- formals()
+  on.exit(
+    if (exists(".saveCall", envir = environment()) && isTRUE(.saveCall)) {
+      c(as.list(environment())[names(formals())], dots) |>
+        save_call("makeProtDIANN")
+    },
+    add = TRUE
+  )
+  
   type_int <- match.arg(type_int)
-
-  if (is.null(group_pep_by <- match_call_arg("makePepDIANN", "group_pep_by"))) {
+  
+  group_pep_by <- match_call_arg("makePepDIANN", "group_pep_by")
+  if (is.null(group_pep_by)) {
     group_pep_by <- "gene"
   }
-  
-  dots <- rlang::enexprs(...)
   
   if (is.null(dat_dir)) {
     dat_dir <- get_gl_dat_dir()
   }
   
-  if (!dir.exists(out_path <- file.path(dat_dir, "Protein"))) {
-    dir.create(out_path, showWarnings = FALSE)
+  out_path <- file.path(dat_dir, "Protein")
+  if (!dir.exists(out_path)) {
+    dir.create(out_path, recursive = TRUE, showWarnings = FALSE)
   }
   
-  if (!file.exists(fn_meta <- file.path(dat_dir, "label_scheme_full.rda"))) {
-    stop("File not found: '", fn_meta, "'. \nRun 'load_expts' first.")
-  }
-
-  if (!file.exists(fn_acc <- file.path(dat_dir, "acc_lookup.rda"))) {
-    stop("File not found: '", fn_acc, "'. Run 'makePepDIANN' first.")
+  fn_meta <- file.path(dat_dir, "label_scheme_full.rda")
+  if (!file.exists(fn_meta)) {
+    stop("File not found: '", fn_meta, "'.\nRun 'load_expts' first.", call. = FALSE)
   }
   
-  load(fn_meta)
-  load(fn_acc)
+  fn_acc <- file.path(dat_dir, "acc_lookup.rda")
+  if (!file.exists(fn_acc)) {
+    stop("File not found: '", fn_acc, "'. Run 'makePepDIANN' first.", call. = FALSE)
+  }
+  
+  meta_env <- new.env(parent = emptyenv())
+  load(fn_meta, envir = meta_env)
+  label_scheme_full <- meta_env[["label_scheme_full"]]
+  
+  acc_env <- new.env(parent = emptyenv())
+  load(fn_acc, envir = acc_env)
+  acc_lookup <- acc_env[["acc_lookup"]]
   
   if (group_pep_by == "gene") {
     pat_diann <- "report.gg_matrix.*\\.tsv$"
-    fns_prot <- list.files(dat_dir, pattern = pat_diann)
+    fns_prot <- list.files(dat_dir, pattern = pat_diann, full.names = TRUE)
     
     if (!length(fns_prot)) {
-      stop("File(s) not found: '", pat_diann, "'. Copy the file to ", dat_dir, ".")
+      stop("File(s) not found: '", pat_diann, "'. Copy the file to ", dat_dir, ".", call. = FALSE)
     }
     
-    # One file only
-    if (TRUE) {
-      fn_prot <- file.path(dat_dir, fns_prot[[1]])
-    }
-    
-    df <- fn_prot |>
-      readr::read_tsv() |>
-      dplyr::rename(genes = Genes,) |>
-      dplyr::mutate(gene = gsub(";.*", "", genes)) |>
+    df <- fns_prot[[1L]] |>
+      readr::read_tsv(show_col_types = FALSE) |>
+      dplyr::rename(genes = Genes) |>
+      dplyr::mutate(gene = sub(";.*", "", .data[["genes"]])) |>
       reloc_col_before("gene", "genes")
   } else if (group_pep_by == "prot_acc") {
     pat_diann <- "report.pg_matrix.*\\.tsv$"
-    fns_prot <- list.files(dat_dir, pattern = pat_diann)
+    fns_prot <- list.files(dat_dir, pattern = pat_diann, full.names = TRUE)
     
     if (!length(fns_prot)) {
-      stop("File(s) not found: '", pat_diann, "'. Copy the file to ", dat_dir, ".")
+      stop("File(s) not found: '", pat_diann, "'. Copy the file to ", dat_dir, ".", call. = FALSE)
     }
     
-    # One file only
-    if (TRUE) {
-      fn_prot <- file.path(dat_dir, fns_prot[[1]])
-    }
-    
-    df <- fn_prot |>
-      readr::read_tsv() |>
+    df <- fns_prot[[1L]] |>
+      readr::read_tsv(show_col_types = FALSE) |>
       dplyr::rename(
-        prot_accs  = Protein.Group, 
-        prot_ids   = Protein.Names, 
-        genes      = Genes,
-        prot_desc  = First.Protein.Description, )
-    
-    df <- df |>
+        prot_accs = Protein.Group,
+        prot_ids  = Protein.Names,
+        genes     = Genes,
+        prot_desc = First.Protein.Description
+      ) |>
       dplyr::mutate(
-        prot_acc = gsub(";.*", "", prot_accs), 
-        prot_id  = gsub(";.*", "", prot_ids), 
-        gene     = gsub(";.*", "", genes))
-    
-    df <- df |>
+        prot_acc = sub(";.*", "", .data[["prot_accs"]]),
+        prot_id  = sub(";.*", "", .data[["prot_ids"]]),
+        gene     = sub(";.*", "", .data[["genes"]])
+      ) |>
       reloc_col_before("prot_acc", "prot_accs") |>
       reloc_col_before("prot_id", "prot_ids") |>
       reloc_col_before("gene", "genes")
@@ -5113,107 +5127,107 @@ makeProtDIANN <- function (dat_dir = NULL, # group_pep_by = "gene",
   df <- rm_diann_empties(df, label_scheme_full)
   df <- aggrLCMS_DIANN(df)
   
-  pat_int <- "^I[0-9]{3}[NC]{0,1}"
+  # Count non-missing intensity values excluding reference and empty channels
+  pat_int <- "^I[0-9]{3}[NC]?\\s"
+  excl_pat <- "^I[0-9]{3}[NC]?\\s\\((Ref|Empty)\\.[0-9]+\\)$"
   count_nna <- df |>
     dplyr::select(dplyr::matches(pat_int)) |>
-    dplyr::select(-dplyr::matches(paste0(pat_int, "\\s\\(Ref\\.[0-9]+\\)$"))) |>
-    dplyr::select(-dplyr::matches(paste0(pat_int, "\\s\\(Empty\\.[0-9]+\\)$")))
-  df$count_nna <- rowSums(!is.na(count_nna))
+    dplyr::select(-dplyr::matches(excl_pat))
+  df[["count_nna"]] <- rowSums(!is.na(count_nna))
   
-  # Move intensity columns to the last
-  cols <- dirname(colnames(df)) != "."
-  df   <- dplyr::bind_cols(df[, !cols, drop = FALSE], df[, cols, drop = FALSE])
+  is_path <- dirname(colnames(df)) != "."
+  df <- dplyr::bind_cols(df[, !is_path, drop = FALSE], df[, is_path, drop = FALSE])
   
-  cols <- grepl("^I000 \\(", colnames(df))
-  df   <- dplyr::bind_cols(df[, !cols, drop = FALSE], df[, cols, drop = FALSE])
-  
-  cols <- grepl("^I000 \\(", colnames(df))
-  dfr  <- dfy <- df[, cols, drop = FALSE]
-  dfrz <- dfrn <- dfr <- 
-    sweep(dfr, 1,rowMeans(dfr, na.rm = TRUE), "/") |>
+  int_cols <- grepl("^I000 \\(", colnames(df))
+  dfr <- dfy <- df[, int_cols, drop = FALSE]
+  dfr <- sweep(dfr, 1L, rowMeans(dfr, na.rm = TRUE), "/") |>
     log2() |>
-    dplyr::mutate_all(function (x) replace(x, is.infinite(x), NA_real_))
+    dplyr::mutate(
+      dplyr::across(
+        dplyr::everything(),
+        function(col_vals) ifelse(is.finite(col_vals), col_vals, NA_real_)
+      )
+    )
+  
+  df <- dplyr::bind_cols(df[, !int_cols, drop = FALSE], df[, int_cols, drop = FALSE])
   
   colnames(dfy)  <- paste0("N_", colnames(dfy))
-  colnames(dfr)  <- gsub("^I", "log2_R", names(dfr))
-  colnames(dfrn) <- paste0("N_", colnames(dfr))
-  colnames(dfrz) <- paste0("Z_", colnames(dfr))
+  colnames(dfr)  <- sub("^I", "log2_R", colnames(dfr))
   
-  dfy <- dfy |>
-    dplyr::mutate(
-      mean_lint = log10(rowMeans(dfy, na.rm = TRUE)), 
-      mean_lint = ifelse(is.infinite(mean_lint), NA_real_, mean_lint), 
-      mean_lint = round(mean_lint, digits = 2L))
+  dfrn <- dfr
+  dfrz <- dfr
+  colnames(dfrn) <- paste0("N_", colnames(dfrn))
+  colnames(dfrz) <- paste0("Z_", colnames(dfrz))
+  
+  mean_lint_raw <- log10(rowMeans(dfy, na.rm = TRUE))
+  dfy[["mean_lint"]] <- round(
+    ifelse(is.finite(mean_lint_raw), mean_lint_raw, NA_real_),
+    digits = 2L
+  )
   
   df <- dplyr::bind_cols(df, dfy, dfr, dfrn, dfrz) |>
     reloc_col_after("mean_lint", "genes")
   
-  # Annotation
-  # 'mts' can have NA since DIANN may report additional genes: e.g., 
-  #   common contaminant human "ALB" "CSN1S1" "CTSD" "HBA2" "HBB" "KRT1" ...   
-  #   when searching against mouse FASTA
+  # Match against accession lookup (drops unmatched entries such as contaminants)
   mts <- match(df[[group_pep_by]], acc_lookup[[group_pep_by]])
-  df <- dplyr::bind_cols(
-    acc_lookup[mts, ], 
-    df[, -which(names(df) == group_pep_by)])
-  df <- df[!is.na(df[[group_pep_by]]), ]
-
-  prot_n_pep <- readr::read_tsv(file.path(dat_dir, "Peptide", "prot_n_pep.txt"))
+  keep_cols <- setdiff(names(df), group_pep_by)
+  df <- dplyr::bind_cols(acc_lookup[mts, , drop = FALSE], df[, keep_cols, drop = FALSE])
+  df <- df[!is.na(df[[group_pep_by]]), , drop = FALSE]
+  
+  # Join peptide counts per group
+  prot_n_pep <- readr::read_tsv(
+    file.path(dat_dir, "Peptide", "prot_n_pep.txt"),
+    show_col_types = FALSE
+  )
   
   if (!group_pep_by %in% names(prot_n_pep)) {
-    stop("Column ", prot_n_pep, " not found in 'prot_n_pep.txt'. \n", 
-         "Check for mismatches by 'makePepDIANN' and 'makeProtDIANN'.")
+    stop(
+      "Column '", group_pep_by, "' not found in 'prot_n_pep.txt'.\n",
+      "Check for mismatches between 'makePepDIANN' and 'makeProtDIANN'.",
+      call. = FALSE
+    )
   }
   
   df <- df |>
     dplyr::left_join(prot_n_pep, by = group_pep_by) |>
     reloc_col_after("prot_n_pep", "prot_acc")
   
-  # iBAQ
-  if (add_ibaq && is.null(fasta)) {
+  # Calculate iBAQ values when FASTA is supplied
+  if (isTRUE(add_ibaq) && is.null(fasta)) {
     iwarning("No iBAQ calculation at 'fasta = NULL'.")
     add_ibaq <- FALSE
   }
   
-  if (add_ibaq) {
-    pep_cts <- lapply(fasta, function (fa) {
+  if (isTRUE(add_ibaq)) {
+    pep_cts <- lapply(fasta, function(fa) {
       peps <- mzion:::split_fastaseqs(
-        fasta = fa, enzyme = "trypsin_p", max_miss = 0L)
+        fasta = fa,
+        enzyme = "trypsin_p",
+        max_miss = 0L
+      )
       
-      lapply(peps, function (ps) {
-        ps <- ps[[2]]
-        lens <- nchar(ps)
-        sum(lens >= 7 & lens <= 40) # - 1L # "-MDGPTR"
-      })
+      vapply(peps, function(ps) {
+        seq_vec <- ps[[2L]]
+        lens <- nchar(seq_vec)
+        sum(lens >= 7L & lens <= 40L)
+      }, integer(1L))
     }) |>
       unlist()
     
-    # df[["prot_acc"]] is unique too at group_pep_by = "gene"
-    df_ibaq <- sweep(df[, grepl(paste0("^", type_int, "[0-9]{3}"), names(df))], 
-                     1, pep_cts[match(df[["prot_acc"]], names(pep_cts))], "/")
-    colnames(df_ibaq) <- 
-      gsub(paste0("^", type_int, "000"), "iBAQ", colnames(df_ibaq))
-    df_ibaq <- dplyr::bind_cols(df[, group_pep_by, drop = FALSE], df_ibaq)
-    readr::write_tsv(df_ibaq, file.path(dat_dir, "iBAQ.txt"))
+    ibaq_int_cols <- grepl(paste0("^", type_int, "[0-9]{3}"), names(df))
+    ibaq_divisors <- pep_cts[match(df[["prot_acc"]], names(pep_cts))]
     
-    if (FALSE && group_pep_by == "gene") {
-      n_tryptics <- pep_cts[match(df[["prot_acc"]], names(pep_cts))]
-      n_tryptics <- data.frame(prot_acc = names(n_tryptics), N. = n_tryptics)
-      n_tryptics <- n_tryptics |>
-        dplyr::left_join(acc_lookup[, c("prot_acc", "gene")], by = "prot_acc") |>
-        dplyr::select(-prot_acc) |>
-        dplyr::group_by(gene) |>
-        dplyr::summarise(N. = mean(N., na.rm = TRUE))
-
-      # change names to gene
-    }
+    df_ibaq <- sweep(df[, ibaq_int_cols, drop = FALSE], 1L, ibaq_divisors, "/")
+    colnames(df_ibaq) <- sub(paste0("^", type_int, "000"), "iBAQ", colnames(df_ibaq))
+    df_ibaq <- dplyr::bind_cols(df[, group_pep_by, drop = FALSE], df_ibaq)
+    
+    readr::write_tsv(df_ibaq, file.path(dat_dir, "iBAQ.txt"))
   }
   
-  ## Outputs
+  # Write output table
   readr::write_tsv(df, file.path(out_path, "Protein.txt"))
   
   .saveCall <- TRUE
-  
   invisible(df)
 }
 
@@ -5359,7 +5373,7 @@ makeProtDIANN_from_Pep <-
   cols <- grepl("^I000 \\(", colnames(df))
   dfr  <- dfy <- df[, cols, drop = FALSE]
   dfrz <- dfrn <- dfr <- 
-    sweep(dfr, 1,rowMeans(dfr, na.rm = TRUE), "/") |>
+    sweep(dfr, 1, rowMeans(dfr, na.rm = TRUE), "/") |>
     log2() |>
     dplyr::mutate_all(function (x) replace(x, is.infinite(x), NA_real_))
   
@@ -5467,516 +5481,547 @@ rm_spn_empties <- function (df, label_scheme_full)
 }
 
 
-#' Makes Spectranaut peptide table.
-#' 
-#' @inheritParams normPSM
-#' @param ... Additional arguments.
+#' Makes a Spectronaut Peptide Table
+#'
+#' Reads a Spectronaut peptide table (`peptide.tsv`), annotates proteins and
+#' peptide positions, pivots precursor quantities across raw files, merges
+#' charge states, computes normalized intensities, log2 ratios, and z-scores,
+#' and writes peptide-level output tables.
+#'
+#' @param dat_dir Character scalar. Path to the data directory containing
+#'   `label_scheme_full.rda` and `peptide.tsv`. If `NULL`, defaults to
+#'   [get_gl_dat_dir()].
+#' @param group_pep_by Character scalar specifying the column used to count
+#'   peptides per group (`prot_n_pep`). Default is `"gene"`.
+#' @param fasta Character scalar or path to a FASTA database used for protein
+#'   and peptide position annotation. Cannot be `NULL`.
+#' @param entrez Optional Entrez annotation object or path passed to
+#'   [annotPrn()].
+#' @param use_lowercase_aa Logical. If `TRUE`, formats modified amino acids in
+#'   lowercase via [add_spn_pepseqmod()]. Default is `FALSE`.
+#' @param ... Additional arguments captured for call logging.
+#'
+#' @details
+#' Expects `label_scheme_full.rda` and `peptide.tsv` inside `dat_dir`. Creates
+#' a `Peptide/` subdirectory under `dat_dir` and writes:
+#' - `Peptide/Peptide.txt`: Annotated peptide table with intensity, `log2_R*`,
+#'   `N_*`, and `Z_*` columns.
+#' - `Peptide/prot_n_pep.txt`: Peptide count summary grouped by `group_pep_by`.
+#'
+#' @return Invisibly returns the processed peptide data frame (`df`).
 #' @export
-makePepSpn <- function (dat_dir = NULL, group_pep_by = "gene", fasta = NULL, 
-                        entrez = NULL, use_lowercase_aa  = FALSE, ...)
-{
-  on.exit(
-    if (exists(".saveCall", envir = environment()) && .saveCall) {
-      mget(names(formals()), envir = environment(), inherits = FALSE) |>
-        c(dots) |>
-        save_call("makePepSpn")
-    }, add = TRUE)
-  
+makePepSpn <- function(
+    dat_dir = NULL,
+    group_pep_by = "gene",
+    fasta = NULL,
+    entrez = NULL,
+    use_lowercase_aa = FALSE,
+    ...) {
   dots <- rlang::enexprs(...)
+  
+  on.exit(
+    if (exists(".saveCall", envir = environment()) && isTRUE(.saveCall)) {
+      c(as.list(environment())[names(formals())], dots) |>
+        save_call("makePepSpn")
+    },
+    add = TRUE
+  )
   
   if (is.null(dat_dir)) {
     dat_dir <- get_gl_dat_dir()
   }
   
   if (is.null(fasta)) {
-    stop("Argument 'fasta' cannot be NULL.")
+    stop("Argument 'fasta' cannot be NULL or empty.", call. = FALSE)
   }
   
-  if (!dir.exists(out_path <- file.path(dat_dir, "Peptide"))) {
-    dir.create(out_path, showWarnings = FALSE)
+  out_path <- file.path(dat_dir, "Peptide")
+  if (!dir.exists(out_path)) {
+    dir.create(out_path, recursive = TRUE, showWarnings = FALSE)
   }
   
-  if (!file.exists(fn_meta <- file.path(dat_dir, "label_scheme_full.rda"))) {
-    stop("File not found: '", fn_meta, "'. Run 'load_expts' first.")
+  fn_meta <- file.path(dat_dir, "label_scheme_full.rda")
+  if (!file.exists(fn_meta)) {
+    stop("File not found: '", fn_meta, "'. Run 'load_expts' first.", call. = FALSE)
   }
-  load(fn_meta)
+  meta_env <- new.env(parent = emptyenv())
+  load(fn_meta, envir = meta_env)
+  label_scheme_full <- meta_env[["label_scheme_full"]]
   
-  if (!file.exists(fn_diann <- file.path(dat_dir, "peptide.tsv"))) {
-    stop("File not found: '", fn_diann, "'. Copy the file to ", dat_dir, ".")
+  fn_spn <- file.path(dat_dir, "peptide.tsv")
+  if (!file.exists(fn_spn)) {
+    stop("File not found: '", fn_spn, "'. Copy the file to ", dat_dir, ".", call. = FALSE)
   }
   
-  df <- fn_diann |>
-    readr::read_tsv() |>
+  df <- fn_spn |>
+    readr::read_tsv(show_col_types = FALSE) |>
     dplyr::rename(
-      RAW_File = "R.FileName", 
-      prot_accs = "PG.ProteinAccessions", 
-      uniprot_ids = "PG.ProteinNames", 
-      prot_descs = "PG.ProteinDescriptions", 
-      prot_covers = "PG.Coverage", 
+      RAW_File     = "R.FileName",
+      prot_accs    = "PG.ProteinAccessions",
+      uniprot_ids  = "PG.ProteinNames",
+      prot_descs   = "PG.ProteinDescriptions",
+      prot_covers  = "PG.Coverage",
       pep_seq_modz = "EG.PrecursorId",
-      pep_tot_int = "EG.TotalQuantity (Settings)", 
-      pep_qval = "EG.Qvalue",
-      pep_is_ohw = "PG.IsSingleHit",
-      prot_qval = "PG.Qvalue", 
-      prot_tot_int = "PG.Quantity", )
-  
-  df <- df |>
+      pep_tot_int  = "EG.TotalQuantity (Settings)",
+      pep_qval     = "EG.Qvalue",
+      pep_is_ohw   = "PG.IsSingleHit",
+      prot_qval    = "PG.Qvalue",
+      prot_tot_int = "PG.Quantity"
+    ) |>
     dplyr::mutate(
-      prot_acc = gsub(";.*", "", prot_accs), 
-      uniprot_id = gsub(";.*", "", uniprot_ids), 
-      prot_desc = gsub(";.*", "", prot_descs), 
-      prot_cover = gsub(";.*", "", prot_covers), )
+      prot_acc   = sub(";.*", "", .data[["prot_accs"]]),
+      uniprot_id = sub(";.*", "", .data[["uniprot_ids"]]),
+      prot_desc  = sub(";.*", "", .data[["prot_descs"]]),
+      prot_cover = sub(";.*", "", .data[["prot_covers"]])
+    )
   
-  df <- local({
-    cols <- c("prot_acc", "uniprot_id", "prot_desc", "prot_cover")
-    nms <- colnames(df)
-    df <- dplyr::bind_cols(df[, nms %in% cols], df[, !nms %in% cols])
-  })
+  lead_cols <- intersect(
+    c("prot_acc", "uniprot_id", "prot_desc", "prot_cover"),
+    names(df)
+  )
+  other_cols <- setdiff(names(df), lead_cols)
+  df <- df[, c(lead_cols, other_cols), drop = FALSE]
   
-
-  df[["R.Condition"]] <- df[["R.Replicate"]] <- NULL
+  df[["R.Condition"]] <- NULL
+  df[["R.Replicate"]] <- NULL
   
   df <- annotPrn(df, fasta = fasta, entrez = entrez)
-
-  df_prot <- df[, c(group_pep_by, "RAW_File", "prot_tot_int")] |>
-    dplyr::distinct_at(c("RAW_File", group_pep_by), .keep_all = TRUE)
   
-  df_pep_qval <- df[, c("pep_seq_modz", "RAW_File", "pep_qval", 
-                        "pep_is_ohw")] |> 
+  # Pivot precursor quantities wide by RAW_File while preserving non-pivoted metadata
+  df_meta <- df |>
+    dplyr::select(-dplyr::any_of(c("prot_tot_int", "pep_qval", "pep_is_ohw", "pep_tot_int", "RAW_File"))) |>
+    dplyr::distinct(.data[["pep_seq_modz"]], .keep_all = TRUE)
+  
+  df_wide <- df |>
     tidyr::pivot_wider(
-      id_cols = c(pep_seq_modz),
-      names_from = RAW_File,
-      values_from = c(pep_qval, pep_is_ohw)
-    )
-
-  df <- df |>
-    dplyr::select(-c("prot_tot_int", "pep_qval", "pep_is_ohw"))
-
-  df <- dplyr::right_join(
-    df |> 
-      dplyr::select(-c("pep_tot_int", "RAW_File")) |>
-      dplyr::distinct_at("pep_seq_modz", .keep_all = TRUE), 
-    df |>
-      tidyr::pivot_wider(
-        id_cols = c(pep_seq_modz),
-        names_from = RAW_File,
-        values_from = c(pep_tot_int)), 
-    by = "pep_seq_modz"
-  )
-
-  df <- df |>
-    tidyr::separate(
-      col = pep_seq_modz, 
-      into = c("pep_seq_mod", "pep_exp_z"), 
-      sep = "\\.", 
-      remove = FALSE, 
+      id_cols = "pep_seq_modz",
+      names_from = "RAW_File",
+      values_from = "pep_tot_int"
     )
   
-  # pep_seq
-  df <- df |>
-    dplyr::mutate(pep_seq = gsub("_", "", pep_seq_mod), 
-                  pep_seq = gsub("\\[.*\\]", "", pep_seq)) |>
+  df <- dplyr::right_join(df_meta, df_wide, by = "pep_seq_modz") |>
+    tidyr::separate(
+      col = "pep_seq_modz",
+      into = c("pep_seq_mod", "pep_exp_z"),
+      sep = "\\.",
+      remove = FALSE
+    ) |>
+    dplyr::mutate(
+      pep_seq = gsub("\\[.*?\\]", "", gsub("_", "", .data[["pep_seq_mod"]]))
+    ) |>
     reloc_col_before("pep_seq", "pep_seq_mod")
-
+  
   df <- rm_spn_empties(df, label_scheme_full)
   
-  # Merge duplicated LCMS
-  # df <- aggrLCMS_DIANN(df)
-
-  # Annotate peptides
+  # Annotate peptide positions and format modified sequences
   df <- df |>
-    annotPeppos() |> # NA pep_start if 'prot_acc' not found in FASTA
+    annotPeppos() |>
     reloc_col_before("pep_seq", "pep_res_after") |>
-    reloc_col_before("pep_res_before", "pep_seq")
-  
-  df <- df |>
+    reloc_col_before("pep_res_before", "pep_seq") |>
     dplyr::mutate(
-      pep_seq_mod = ifelse(is.na(pep_seq_mod), pep_seq, pep_seq_mod)) |>
+      pep_seq_mod = dplyr::if_else(
+        is.na(.data[["pep_seq_mod"]]),
+        .data[["pep_seq"]],
+        .data[["pep_seq_mod"]]
+      )
+    ) |>
     add_spn_pepseqmod(use_lowercase_aa) |>
-    dplyr::mutate(pep_seq_modz = paste0(pep_seq_mod, "@", pep_exp_z))
+    dplyr::mutate(
+      pep_seq_modz = paste0(.data[["pep_seq_mod"]], "@", .data[["pep_exp_z"]])
+    )
   
-  # df <- df |> dplyr::filter(!duplicated(pep_seq_mod))
-  
-  # Collapse charge states (requires columns 'I000')
+  # Collapse charge states (requires 'I000 ...' intensity columns)
   df <- groupMZPepZ2(df)
   
-  # Add counts of non-NA values
-  pat_int <- "^I[0-9]{3}[NC]{0,1}"
+  # Count non-missing intensity values excluding reference and empty channels
+  pat_int <- "^I[0-9]{3}[NC]?\\s"
+  excl_pat <- "^I[0-9]{3}[NC]?\\s\\((Ref|Empty)\\.[0-9]+\\)$"
   count_nna <- df |>
     dplyr::select(dplyr::matches(pat_int)) |>
-    dplyr::select(-dplyr::matches(paste0(pat_int, "\\s\\(Ref\\.[0-9]+\\)$"))) |>
-    dplyr::select(-dplyr::matches(paste0(pat_int, "\\s\\(Empty\\.[0-9]+\\)$")))
-  df$count_nna <- rowSums(!is.na(count_nna))
+    dplyr::select(-dplyr::matches(excl_pat))
+  df[["count_nna"]] <- rowSums(!is.na(count_nna))
   
-  # Move intensity columns to the last
-  cols <- grepl("^I000 \\(", colnames(df))
-  df   <- dplyr::bind_cols(df[, !cols, drop = FALSE], df[, cols, drop = FALSE])
-
-  # Add intensity and log2Ratio fields
-  cols <- grepl("^I000 \\(", colnames(df))
-  dfr  <- dfy <- df[, cols, drop = FALSE]
-  dfrz <- dfrn <- dfr <- sweep(dfr, 1,rowMeans(dfr, na.rm = TRUE), "/") |>
+  int_cols <- grepl("^I000 \\(", colnames(df))
+  dfr <- dfy <- df[, int_cols, drop = FALSE]
+  dfr <- sweep(dfr, 1L, rowMeans(dfr, na.rm = TRUE), "/") |>
     log2() |>
-    dplyr::mutate_all(function (x) replace(x, is.infinite(x), NA_real_))
+    dplyr::mutate(
+      dplyr::across(
+        dplyr::everything(),
+        function(col_vals) ifelse(is.finite(col_vals), col_vals, NA_real_)
+      )
+    )
+  
+  df <- dplyr::bind_cols(df[, !int_cols, drop = FALSE], df[, int_cols, drop = FALSE])
+  
+  dfrn <- dfr
+  dfrz <- dfr
   
   colnames(dfy)  <- paste0("N_", colnames(dfy))
-  colnames(dfr)  <- gsub("^I", "log2_R", names(dfr))
-  colnames(dfrn) <- paste0("N_", colnames(dfr))
-  colnames(dfrz) <- paste0("Z_", colnames(dfr))
+  colnames(dfr)  <- sub("^I", "log2_R", colnames(dfr))
+  colnames(dfrn) <- paste0("N_", colnames(dfrn))
+  colnames(dfrz) <- paste0("Z_", colnames(dfrz))
   
-  dfy <- dfy |>
-    dplyr::mutate(
-      mean_lint = log10(rowMeans(dfy, na.rm = TRUE)), 
-      mean_lint = ifelse(is.infinite(mean_lint), NA_real_, mean_lint), 
-      mean_lint = round(mean_lint, digits = 2L))
+  mean_lint_raw <- log10(rowMeans(dfy, na.rm = TRUE))
+  dfy[["mean_lint"]] <- round(
+    ifelse(is.finite(mean_lint_raw), mean_lint_raw, NA_real_),
+    digits = 2L
+  )
   
-  df <- dplyr::bind_cols(df[, !cols, drop = FALSE], df[, cols, drop = FALSE])
   df <- dplyr::bind_cols(df, dfy, dfr, dfrn, dfrz) |>
     reloc_col_after("mean_lint", "pep_exp_z")
   
   df[["pep_seq_modz"]] <- NULL
-  # df[["pep_exp_z"]] <- NULL
   
-  # Add quality columns
-  prot_n_pep <- df[, group_pep_by, drop = FALSE] |>
-    # unique() |>
-    dplyr::group_by(!!rlang::sym(group_pep_by)) |>
-    dplyr::summarise(prot_n_pep = dplyr::n())
+  # Count peptides per group
+  prot_n_pep <- df |>
+    dplyr::group_by(.data[[group_pep_by]]) |>
+    dplyr::summarise(prot_n_pep = dplyr::n(), .groups = "drop")
   
   df <- df |>
     dplyr::left_join(prot_n_pep, by = group_pep_by) |>
     reloc_col_after("prot_n_pep", "prot_desc")
   
-  ## Outputs
+  # Write output tables
   readr::write_tsv(df, file.path(out_path, "Peptide.txt"))
   readr::write_tsv(prot_n_pep, file.path(out_path, "prot_n_pep.txt"))
   
   .saveCall <- TRUE
-  
   invisible(df)
 }
 
 
-#' Make Spectranaut protein table.
+#' Makes a Spectronaut Protein Table
 #'
-#' @inheritParams normPSM
-#' @param add_ibaq Logical; adds iBAQ value or not.
-#' @param type_int Character string; the type of intensities for iBAQ
-#'   calculations. The value is either \code{I} or \code{N_I}.
-#' @param ... Additional arguments.
+#' Reads a Spectronaut protein table (`protein.tsv`), annotates proteins,
+#' pivots protein quantities across raw files, aggregates intensities by
+#' `group_pep_by`, computes normalized intensities, log2 ratios, and
+#' z-scores, optionally calculates iBAQ values, and writes output tables.
+#'
+#' @param dat_dir Character scalar. Path to the data directory containing
+#'   `label_scheme_full.rda`, `acc_lookup.rda`, `Peptide/prot_n_pep.txt`, and
+#'   `protein.tsv`. If `NULL`, defaults to [get_gl_dat_dir()].
+#' @param group_pep_by Character scalar specifying the column used to group
+#'   proteins (`"gene"`).
+#' @param fasta Character scalar or path(s) to FASTA database file(s) used for
+#'   protein annotation and tryptic peptide counting when `add_ibaq = TRUE`.
+#' @param entrez Optional Entrez annotation object or path passed to
+#'   [annotPrn()].
+#' @param add_ibaq Logical. If `TRUE`, computes iBAQ values from `fasta` and
+#'   writes `iBAQ.txt` to `dat_dir`. Default is `TRUE`.
+#' @param type_int Character scalar specifying the intensity prefix used for
+#'   iBAQ calculations. Must be `"N_I"` or `"I"`. Default is `"N_I"`.
+#' @param ... Additional arguments captured for call logging.
+#'
+#' @details
+#' Requires `group_pep_by == "gene"` and reads `protein.tsv` from `dat_dir`.
+#' Creates `Protein/Protein.txt` under `dat_dir` and, when `add_ibaq = TRUE`
+#' and `fasta` is provided, writes `iBAQ.txt` to `dat_dir`.
+#'
+#' @return Invisibly returns the processed protein data frame (`df`).
 #' @export
-makeProtSpn <- function (dat_dir = NULL, group_pep_by = "gene", fasta = NULL, 
-                         entrez = NULL, add_ibaq = TRUE, 
-                         type_int = c("N_I", "I"), ...)
-{
-  on.exit(
-    if (exists(".saveCall", envir = environment()) && .saveCall) {
-      mget(names(formals()), envir = environment(), inherits = FALSE) |>
-        c(dots) |>
-        save_call("makeProtSpn")
-    }, add = TRUE)
-  
-  if (group_pep_by != "gene") {
-    stop("'group_pep_by' needs to be 'gene'.")
-  }
-  
-  fmls <- formals()
-  type_int <- rlang::enexpr(type_int)
-  type_int <- if (length(type_int) > 1L) "I" else rlang::as_string(type_int)
-  oks <- eval(fmls[["type_int"]])
-
-  if (!type_int %in% oks) {
-    stop("The `type_int` is not one of ", paste(oks, collapse = ", "))
-  }
-  
-  if (length(type_int) != 1L) {
-    stop("The length of `type_int` needs to be one.")
-  }
-  
+makeProtSpn <- function(
+    dat_dir = NULL,
+    group_pep_by = "gene",
+    fasta = NULL,
+    entrez = NULL,
+    add_ibaq = TRUE,
+    type_int = c("N_I", "I"),
+    ...) {
   dots <- rlang::enexprs(...)
+  
+  on.exit(
+    if (exists(".saveCall", envir = environment()) && isTRUE(.saveCall)) {
+      c(as.list(environment())[names(formals())], dots) |>
+        save_call("makeProtSpn")
+    },
+    add = TRUE
+  )
+  
+  if (!identical(group_pep_by, "gene")) {
+    stop("'group_pep_by' needs to be 'gene'.", call. = FALSE)
+  }
+  
+  type_int <- match.arg(type_int)
   
   if (is.null(dat_dir)) {
     dat_dir <- get_gl_dat_dir()
   }
   
-  if (!dir.exists(out_path <- file.path(dat_dir, "Protein"))) {
-    dir.create(out_path, showWarnings = FALSE)
+  out_path <- file.path(dat_dir, "Protein")
+  if (!dir.exists(out_path)) {
+    dir.create(out_path, recursive = TRUE, showWarnings = FALSE)
   }
   
-  if (!file.exists(fn_meta <- file.path(dat_dir, "label_scheme_full.rda"))) {
-    stop("File not found: '", fn_meta, "'. \nRun 'load_expts' first.")
+  fn_meta <- file.path(dat_dir, "label_scheme_full.rda")
+  if (!file.exists(fn_meta)) {
+    stop("File not found: '", fn_meta, "'.\nRun 'load_expts' first.", call. = FALSE)
   }
   
-  if (!file.exists(fn_acc <- file.path(dat_dir, "acc_lookup.rda"))) {
-    stop("File not found: '", fn_acc, "'. Run 'makePepSpn' first.")
+  fn_acc <- file.path(dat_dir, "acc_lookup.rda")
+  if (!file.exists(fn_acc)) {
+    stop("File not found: '", fn_acc, "'. Run 'makePepSpn' first.", call. = FALSE)
   }
   
-  load(fn_meta)
-  load(fn_acc)
+  meta_env <- new.env(parent = emptyenv())
+  load(fn_meta, envir = meta_env)
+  label_scheme_full <- meta_env[["label_scheme_full"]]
   
-  if (!file.exists(fn_prot <- file.path(dat_dir, "protein.tsv"))) {
-    stop("File not found: '", fn_prot, "'. \nCopy the file to ", dat_dir, ".")
+  acc_env <- new.env(parent = emptyenv())
+  load(fn_acc, envir = acc_env)
+  acc_lookup <- acc_env[["acc_lookup"]]
+  
+  fn_prot <- file.path(dat_dir, "protein.tsv")
+  if (!file.exists(fn_prot)) {
+    stop("File not found: '", fn_prot, "'.\nCopy the file to ", dat_dir, ".", call. = FALSE)
   }
   
   df <- fn_prot |>
-    readr::read_tsv() |>
+    readr::read_tsv(show_col_types = FALSE) |>
     dplyr::rename(
-      RAW_File = "R.FileName", 
-      prot_accs = "PG.ProteinAccessions", 
-      uniprot_ids = "PG.ProteinNames", 
-      prot_descs = "PG.ProteinDescriptions", 
-      prot_covers = "PG.Coverage", 
-      pep_is_ohw = "PG.IsSingleHit",
-      prot_qval = "PG.Qvalue", 
-      prot_tot_int = "PG.Quantity", )
+      RAW_File     = "R.FileName",
+      prot_accs    = "PG.ProteinAccessions",
+      uniprot_ids  = "PG.ProteinNames",
+      prot_descs   = "PG.ProteinDescriptions",
+      prot_covers  = "PG.Coverage",
+      pep_is_ohw   = "PG.IsSingleHit",
+      prot_qval    = "PG.Qvalue",
+      prot_tot_int = "PG.Quantity"
+    )
   
-  df[["R.Condition"]] <- df[["R.Replicate"]] <- NULL
+  df[["R.Condition"]] <- NULL
+  df[["R.Replicate"]] <- NULL
   
   df <- df |>
     dplyr::mutate(
-      prot_acc = gsub(";.*", "", prot_accs), 
-      uniprot_id = gsub(";.*", "", uniprot_ids), 
-      prot_desc = gsub(";.*", "", prot_descs), 
-      prot_cover = gsub(";.*", "", prot_covers), )
+      prot_acc   = sub(";.*", "", .data[["prot_accs"]]),
+      uniprot_id = sub(";.*", "", .data[["uniprot_ids"]]),
+      prot_desc  = sub(";.*", "", .data[["prot_descs"]]),
+      prot_cover = sub(";.*", "", .data[["prot_covers"]])
+    )
   
-  df <- local({
-    cols <- c("prot_acc", "uniprot_id", "prot_desc", "prot_cover")
-    nms <- colnames(df)
-    df <- dplyr::bind_cols(df[, nms %in% cols], df[, !nms %in% cols])
-  })
+  lead_cols <- intersect(
+    c("prot_acc", "uniprot_id", "prot_desc", "prot_cover"),
+    names(df)
+  )
+  other_cols <- setdiff(names(df), lead_cols)
+  df <- df[, c(lead_cols, other_cols), drop = FALSE]
   
   df <- annotPrn(df, fasta = fasta, entrez = entrez)
   
-  if (FALSE) {
-    df <- df |>
-      # may use median later
-      dplyr::arrange(-prot_tot_int) |>
-      dplyr::distinct(RAW_File, !!rlang::syms(group_pep_by), .keep_all = TRUE)
-    
-    df <- dplyr::right_join(
-      df |>
-        dplyr::select(-dplyr::one_of(c("RAW_File", "prot_tot_int"))) |>
-        dplyr::distinct(!!rlang::syms(group_pep_by), .keep_all = TRUE), 
-      df |>
-        tidyr::pivot_wider(
-          id_cols = group_pep_by,
-          names_from = RAW_File,
-          values_from = c(prot_tot_int)), 
-      by = group_pep_by
-    )
-  }
-  
+  # Keep highest-intensity entry per RAW_File and prot_acc, then pivot wide
   df <- df |>
-    # may use median later
-    dplyr::arrange(-prot_tot_int) |>
-    dplyr::distinct(RAW_File, prot_acc, .keep_all = TRUE)
+    dplyr::arrange(dplyr::desc(.data[["prot_tot_int"]])) |>
+    dplyr::distinct(.data[["RAW_File"]], .data[["prot_acc"]], .keep_all = TRUE)
   
-  df <- dplyr::right_join(
-    df |>
-      dplyr::select(-dplyr::one_of(c("RAW_File", "prot_tot_int"))) |>
-      dplyr::distinct(prot_acc, .keep_all = TRUE), 
-    df |>
-      tidyr::pivot_wider(
-        id_cols = prot_acc,
-        names_from = RAW_File,
-        values_from = prot_tot_int), 
-    by = "prot_acc"
-  )
+  df_meta <- df |>
+    dplyr::select(-dplyr::any_of(c("RAW_File", "prot_tot_int"))) |>
+    dplyr::distinct(.data[["prot_acc"]], .keep_all = TRUE)
   
+  df_wide <- df |>
+    tidyr::pivot_wider(
+      id_cols = "prot_acc",
+      names_from = "RAW_File",
+      values_from = "prot_tot_int"
+    )
+  
+  df <- dplyr::right_join(df_meta, df_wide, by = "prot_acc")
   df <- rm_spn_empties(df, label_scheme_full)
-  # df <- aggrLCMS_DIANN(df)
-
-  pat_int <- "^I[0-9]{3}[NC]{0,1}"
+  
+  # Count non-missing intensity values excluding reference and empty channels
+  pat_int <- "^I[0-9]{3}[NC]?\\s"
+  excl_pat <- "^I[0-9]{3}[NC]?\\s\\((Ref|Empty)\\.[0-9]+\\)$"
   count_nna <- df |>
     dplyr::select(dplyr::matches(pat_int)) |>
-    dplyr::select(-dplyr::matches(paste0(pat_int, "\\s\\(Ref\\.[0-9]+\\)$"))) |>
-    dplyr::select(-dplyr::matches(paste0(pat_int, "\\s\\(Empty\\.[0-9]+\\)$")))
-  df$count_nna <- rowSums(!is.na(count_nna))
+    dplyr::select(-dplyr::matches(excl_pat))
+  df[["count_nna"]] <- rowSums(!is.na(count_nna))
   
-  ## This part on is identical to those in DIANN protein table pipeline
-  # Move intensity columns to the last
-  cols <- grepl("^I000 \\(", colnames(df))
-  df   <- dplyr::bind_cols(df[, !cols, drop = FALSE], df[, cols, drop = FALSE])
+  # Group 'I000 (' intensity columns at the end and aggregate by group_pep_by
+  int_cols <- grepl("^I000 \\(", colnames(df))
+  df <- dplyr::bind_cols(df[, !int_cols, drop = FALSE], df[, int_cols, drop = FALSE])
   
-  df <- local({
-    prot_ints <- df |>
-      dplyr::select(group_pep_by, grep("^I[0-9]{3}[NC]{0,1}", names(df)))
-    method_pep_prn <- "median"
-    prot_ints <- switch(
-      method_pep_prn, 
-      median = aggrNums(median)(prot_ints, group_pep_by, na.rm = TRUE),
-      mean = aggrNums(mean)(prot_ints, group_pep_by, na.rm = TRUE), 
-      lfq_all = aggrNums(sum)(prot_ints, group_pep_by, na.rm = TRUE),
-      lfq_max = aggrTopn(sum)(prot_ints, 1, na.rm = TRUE), 
-      lfq_top_2_sum = aggrTopn(sum)(prot_ints, group_pep_by, 2, na.rm = TRUE), 
-      # with LFQ, e.g., for histogram color coding
-      lfq_top_3_sum = aggrTopn(sum)(prot_ints, group_pep_by, 3, na.rm = TRUE),
-      top_3_mean = TMT_top_n(prot_ints, group_pep_by, na.rm = TRUE), 
-      weighted_mean = tmt_wtmean(prot_ints, group_pep_by, na.rm = TRUE), 
-      aggrNums(median)(prot_ints, group_pep_by, na.rm = TRUE))
-    
-    
-    df <- df |>
-      dplyr::filter(!duplicated(.data[[group_pep_by]])) |>
-      dplyr::select(-dplyr::matches("^I000 \\(")) |>
-      dplyr::left_join(prot_ints, by = group_pep_by)
-  })
-
-  cols <- grepl("^I000 \\(", colnames(df))
-  dfr  <- dfy <- df[, cols, drop = FALSE]
-  dfrz <- dfrn <- dfr <- 
-    sweep(dfr, 1,rowMeans(dfr, na.rm = TRUE), "/") |>
+  prot_ints <- df |>
+    dplyr::select(dplyr::all_of(group_pep_by), dplyr::matches("^I[0-9]{3}[NC]?"))
+  
+  method_pep_prn <- "median"
+  prot_ints <- switch(
+    method_pep_prn,
+    median        = aggrNums(median)(prot_ints, group_pep_by, na.rm = TRUE),
+    mean          = aggrNums(mean)(prot_ints, group_pep_by, na.rm = TRUE),
+    lfq_all       = aggrNums(sum)(prot_ints, group_pep_by, na.rm = TRUE),
+    lfq_max       = aggrTopn(sum)(prot_ints, group_pep_by, 1L, na.rm = TRUE),
+    lfq_top_2_sum = aggrTopn(sum)(prot_ints, group_pep_by, 2L, na.rm = TRUE),
+    lfq_top_3_sum = aggrTopn(sum)(prot_ints, group_pep_by, 3L, na.rm = TRUE),
+    top_3_mean    = TMT_top_n(prot_ints, group_pep_by, na.rm = TRUE),
+    weighted_mean = tmt_wtmean(prot_ints, group_pep_by, na.rm = TRUE),
+    aggrNums(median)(prot_ints, group_pep_by, na.rm = TRUE)
+  )
+  
+  df <- df |>
+    dplyr::filter(!duplicated(.data[[group_pep_by]])) |>
+    dplyr::select(-dplyr::matches("^I000 \\(")) |>
+    dplyr::left_join(prot_ints, by = group_pep_by)
+  
+  agg_int_cols <- grepl("^I000 \\(", colnames(df))
+  dfr <- dfy <- df[, agg_int_cols, drop = FALSE]
+  dfr <- sweep(dfr, 1L, rowMeans(dfr, na.rm = TRUE), "/") |>
     log2() |>
-    dplyr::mutate_all(function (x) replace(x, is.infinite(x), NA_real_))
+    dplyr::mutate(
+      dplyr::across(
+        dplyr::everything(),
+        function(col_vals) ifelse(is.finite(col_vals), col_vals, NA_real_)
+      )
+    )
+  
+  dfrn <- dfr
+  dfrz <- dfr
   
   colnames(dfy)  <- paste0("N_", colnames(dfy))
-  colnames(dfr)  <- gsub("^I", "log2_R", names(dfr))
-  colnames(dfrn) <- paste0("N_", colnames(dfr))
-  colnames(dfrz) <- paste0("Z_", colnames(dfr))
+  colnames(dfr)  <- sub("^I", "log2_R", colnames(dfr))
+  colnames(dfrn) <- paste0("N_", colnames(dfrn))
+  colnames(dfrz) <- paste0("Z_", colnames(dfrz))
   
-  dfy <- dfy |>
-    dplyr::mutate(
-      mean_lint = log10(rowMeans(dfy, na.rm = TRUE)), 
-      mean_lint = ifelse(is.infinite(mean_lint), NA_real_, mean_lint), 
-      mean_lint = round(mean_lint, digits = 2L))
+  mean_lint_raw <- log10(rowMeans(dfy, na.rm = TRUE))
+  dfy[["mean_lint"]] <- round(
+    ifelse(is.finite(mean_lint_raw), mean_lint_raw, NA_real_),
+    digits = 2L
+  )
   
   df <- dplyr::bind_cols(df, dfy, dfr, dfrn, dfrz) |>
     reloc_col_after("mean_lint", "genes")
-
-  # Annotation
-  # 'mts' can have NA since DIANN may report additional genes: e.g., 
-  #   common contaminant human "ALB" "CSN1S1" "CTSD" "HBA2" "HBB" "KRT1" ...   
-  #   when searching against mouse FASTA
-  # at 'group_pep_by' == "gene", column 'gene' may not yet available
-  if (FALSE) {
-    mts <- match(df[[group_pep_by]], acc_lookup[[group_pep_by]])
-    df <- dplyr::bind_cols(
-      acc_lookup[mts, ], 
-      df[, -which(names(df) == group_pep_by)])
-  }
   
-  df <- df[!is.na(df[[group_pep_by]]), ]
+  df <- df[!is.na(df[[group_pep_by]]), , drop = FALSE]
   
-  prot_n_pep <- readr::read_tsv(file.path(dat_dir, "Peptide", "prot_n_pep.txt"))
+  prot_n_pep <- readr::read_tsv(
+    file.path(dat_dir, "Peptide", "prot_n_pep.txt"),
+    show_col_types = FALSE
+  )
+  
   df <- df |>
     dplyr::left_join(prot_n_pep, by = group_pep_by) |>
     reloc_col_after("prot_n_pep", "prot_acc")
   
-  # iBAQ
-  if (add_ibaq && is.null(fasta)) {
+  # Calculate iBAQ values when FASTA is supplied
+  if (isTRUE(add_ibaq) && is.null(fasta)) {
     iwarning("No iBAQ calculation at 'fasta = NULL'.")
     add_ibaq <- FALSE
   }
   
-  if (add_ibaq) {
-    pep_cts <- lapply(fasta, function (fa) {
+  if (isTRUE(add_ibaq)) {
+    pep_cts <- lapply(fasta, function(fa) {
       peps <- mzion:::split_fastaseqs(
-        fasta = fa, enzyme = "trypsin_p", max_miss = 0L)
+        fasta = fa,
+        enzyme = "trypsin_p",
+        max_miss = 0L
+      )
       
-      lapply(peps, function (ps) {
-        ps <- ps[[2]]
-        lens <- nchar(ps)
-        sum(lens >= 7 & lens <= 40) # - 1L # "-MDGPTR"
-      })
+      vapply(peps, function(ps) {
+        seq_vec <- ps[[2L]]
+        lens <- nchar(seq_vec)
+        sum(lens >= 7L & lens <= 40L)
+      }, integer(1L))
     }) |>
       unlist()
     
-    # df[["prot_acc"]] is unique too at group_pep_by = "gene"
-    df_ibaq <- sweep(df[, grepl(paste0("^", type_int, "[0-9]{3}"), names(df))], 
-                     1, pep_cts[match(df[["prot_acc"]], names(pep_cts))], "/")
-    colnames(df_ibaq) <- 
-      gsub(paste0("^", type_int, "000"), "iBAQ", colnames(df_ibaq))
-    df_ibaq <- dplyr::bind_cols(df[, group_pep_by, drop = FALSE], df_ibaq)
-    readr::write_tsv(df_ibaq, file.path(dat_dir, "iBAQ.txt"))
+    ibaq_int_cols <- grepl(paste0("^", type_int, "[0-9]{3}"), names(df))
+    ibaq_divisors <- pep_cts[match(df[["prot_acc"]], names(pep_cts))]
     
-    if (FALSE && group_pep_by == "gene") {
-      n_tryptics <- pep_cts[match(df[["prot_acc"]], names(pep_cts))]
-      n_tryptics <- data.frame(prot_acc = names(n_tryptics), N. = n_tryptics)
-      n_tryptics <- n_tryptics |>
-        dplyr::left_join(acc_lookup[, c("prot_acc", "gene")], by = "prot_acc") |>
-        dplyr::select(-prot_acc) |>
-        dplyr::group_by(gene) |>
-        dplyr::summarise(N. = mean(N., na.rm = TRUE))
-      
-      # change names to gene
-    }
+    df_ibaq <- sweep(df[, ibaq_int_cols, drop = FALSE], 1L, ibaq_divisors, "/")
+    colnames(df_ibaq) <- sub(paste0("^", type_int, "000"), "iBAQ", colnames(df_ibaq))
+    df_ibaq <- dplyr::bind_cols(df[, group_pep_by, drop = FALSE], df_ibaq)
+    
+    readr::write_tsv(df_ibaq, file.path(dat_dir, "iBAQ.txt"))
   }
   
-  ## Outputs
+  # Write output table
   readr::write_tsv(df, file.path(out_path, "Protein.txt"))
   
   .saveCall <- TRUE
-  
   invisible(df)
 }
 
 
-#' Aggregates DIANN data from multiple LCMS injections.
-#' 
-#' @param df A DIANN table.
-aggrLCMS_DIANN <- function (df)
-{
+#' Aggregates DIA-NN Data from Multiple LC-MS Injections
+#'
+#' Averages intensity columns with duplicate names matching `^I000 \\(` across
+#' multiple LC-MS injections. When all values in a row for a duplicated column
+#' are `NA`, the aggregated result is set to `NA_real_` instead of `NaN`.
+#'
+#' @param df A data frame or tibble containing DIA-NN intensity columns named
+#'   with prefix `"I000 ("`.
+#'
+#' @return A data frame with duplicated intensity columns averaged by row and
+#'   `NaN` values converted to `NA_real_`. If no duplicated intensity column
+#'   names are present, `df` is returned unchanged.
+#' @noRd
+aggrLCMS_DIANN <- function(df) {
   cols <- grepl("^I000 \\(", colnames(df))
-  dfx  <- df[, cols, drop = FALSE]
-  nms  <- colnames(dfx)
-  keys <- table(nms)
-  
-  if (!any(keys > 1L)) {
+  if (!any(cols)) {
     return(df)
   }
   
-  ans  <- data.frame(matrix(nrow = nrow(df), ncol = 0L))
+  dfx <- df[, cols, drop = FALSE]
+  nms <- colnames(dfx)
+  keys <- table(nms)
+  
+  if (!any(as.integer(keys) > 1L)) {
+    return(df)
+  }
+  
+  ans <- data.frame(matrix(nrow = nrow(df), ncol = 0L))
   knms <- names(keys)
   
   for (i in seq_along(keys)) {
-    key <- keys[i]
-    knm <- names(key)
+    cnt <- as.integer(keys[[i]])
+    knm <- knms[[i]]
     dfi <- dfx[, nms == knm, drop = FALSE]
     
-    # val <- keys[[i]]
-    # knm <- knms[[i]]
-    # dfi <- dfx[, nms == knm, drop = FALSE]
-    
-    if (key == 1L) {
-      ans <- bind_cols(ans, dfi)
+    if (cnt == 1L) {
+      ans <- dplyr::bind_cols(ans, dfi)
       next
     }
     
-    temp <- rowMeans(dfi, na.rm = TRUE)
-    temp[is.nan(temp)] <- NA_real_
-    ans <- bind_cols(ans, tibble(!!knm := temp))
+    row_avg <- rowMeans(dfi, na.rm = TRUE)
+    row_avg[is.nan(row_avg)] <- NA_real_
+    
+    agg_col <- tibble::tibble(!!knm := row_avg)
+    ans <- dplyr::bind_cols(ans, agg_col)
   }
   
   dplyr::bind_cols(df[, !cols, drop = FALSE], ans)
 }
 
 
-#' Annotate signal peptides.
-#' 
-#' @param df A data frame.
-annot_signal_peps <- function (df)
-{
-  rows <- grepl("\\.\\d+$", df[["prot_acc"]])
+#' Annotates Signal and Transit Peptides
+#'
+#' Flags rows in `df` whose `prot_acc` carries a signal, propeptide, or transit
+#' suffix (`peptide`, `nt_pro_left`, `nt_pro_right`, `nt_signal_left`,
+#' `nt_signal_right`, or `transit`), sets `pep_is_signal` to `TRUE` for those
+#' rows and `FALSE` otherwise, and strips the matching suffix from `prot_acc`
+#' (as well as `prot_accs` and `genes` when present).
+#'
+#' @param df A data frame containing a `prot_acc` column, and optionally
+#'   `prot_accs` and `genes`.
+#'
+#' @return A data frame with a logical `pep_is_signal` column and the
+#'   signal/transit suffixes removed from matching identifier fields.
+#' @noRd
+annot_signal_peps <- function(df) {
+  pat <- "\\.(peptide|nt_pro_left|nt_pro_right|nt_signal_left|nt_signal_right|transit)$"
+  rows <- grepl(pat, df[["prot_acc"]])
   
-  if (sum(rows)) {
-    df[["pep_is_signal"]] <- FALSE
-    dfx <- df[rows, ]
-    dfx[["pep_is_signal"]] <- TRUE
-    dfx[["prot_acc"]] <- gsub("\\.\\d+$", "", dfx[["prot_acc"]])
+  df[["pep_is_signal"]] <- FALSE
+  
+  if (any(rows)) {
+    df[["pep_is_signal"]][rows] <- TRUE
     
-    if ("prot_accs" %in% names(dfx)) {
-      dfx[["prot_accs"]] <- gsub("\\.[0-9]{3}", "", dfx[["prot_accs"]])
+    target_cols <- intersect(c("prot_acc", "prot_accs", "genes"), names(df))
+    for (col_name in target_cols) {
+      df[[col_name]][rows] <- gsub(pat, "", df[[col_name]][rows])
     }
-
-    if ("genes" %in% names(dfx)) {
-      dfx[["genes"]] <- gsub("\\.[0-9]{3}", "", dfx[["genes"]])
-    }
-
-    df[rows, ] <- dfx
   }
   
   df
 }
-
 
 

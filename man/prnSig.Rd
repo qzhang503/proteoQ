@@ -3,7 +3,7 @@
 \name{pepSig}
 \alias{pepSig}
 \alias{prnSig}
-\title{Significance tests of peptide/protein log2FC}
+\title{Significance Tests of Peptide or Protein Log2 Fold Changes}
 \usage{
 pepSig(
   dat_dir = NULL,
@@ -14,10 +14,8 @@ pepSig(
   abs_baselne_intensity = 1e+05,
   complete_cases = FALSE,
   rm_allna = FALSE,
-  method = c("limma", "lm"),
-  flatten = TRUE,
-  padj_method = "BH",
-  method_replace_na = c("none", "min"),
+  flatten = FALSE,
+  min_n_per_nested_group = 3L,
   var_cutoff = 0.001,
   pval_cutoff = 1,
   logFC_cutoff = log2(1),
@@ -36,10 +34,8 @@ prnSig(
   abs_baselne_intensity = 1e+05,
   complete_cases = FALSE,
   rm_allna = FALSE,
-  method = c("limma", "lm"),
-  flatten = TRUE,
-  padj_method = "BH",
-  method_replace_na = c("none", "min"),
+  flatten = FALSE,
+  min_n_per_nested_group = 3L,
   var_cutoff = 0.001,
   pval_cutoff = 1,
   logFC_cutoff = log2(1),
@@ -58,19 +54,17 @@ of standard deviation across all samples. The default is TRUE. At
 \code{scale_log2r = NA}, the raw \code{log2FC} without normalization will
 be used.}
 
-\item{impute_na}{Logical; if TRUE, data with the imputation of missing values
-will be used. The default is FALSE.}
+\item{impute_na}{Depreciated. Logical; if TRUE, data with the imputation of
+missing values will be used. The default is FALSE.}
 
-\item{impute_group_na}{Logical; if TRUE, impute (intensity) values that are
-exclusively NA under a sample group. The sample grouping is defined under
-\code{label_scheme}.}
+\item{impute_group_na}{Logical; if `TRUE`, impute intensity values that are
+exclusively `NA` within a sample group defined in `label_scheme`.}
 
-\item{perc_baseline_intensity}{An estimated percentage of baseline intensity
-in relative to the measured intensities. The setting will be modified to an
-absolute value in a later version.}
+\item{perc_baseline_intensity}{Estimated percentage of baseline intensity
+relative to measured intensities.}
 
-\item{abs_baselne_intensity}{The absolute level of intensity for uses at
-\code{impute_group_na = TRUE}.}
+\item{abs_baselne_intensity}{Absolute intensity floor used when
+`impute_group_na = TRUE`.}
 
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}
@@ -79,37 +73,24 @@ missing values will be used. The default is FALSE.}
 across ratio columns of \code{log2_R126} etc. The setting also applies to
 \code{log2_R000} in LFQ.}
 
-\item{method}{Character string; the method of linear modeling. The default is
-\code{limma}. At \code{method = lm}, the \code{lm()} in base R will be used
-for models without random effects and the \code{\link[lmerTest]{lmer}} will
-be used for models with random effects.}
+\item{flatten}{Logical; whether to flatten nested contrast formulas. When
+`flatten = TRUE`, the sample scope is flattened across all contrasts under a
+`Term`, which changes how missing values are handled.}
 
-\item{flatten}{Logical; flatten nested formula or not.}
+\item{min_n_per_nested_group}{Minimum number of non-missing (`non-NA`)
+observations required within a scope to qualify information borrowing.}
 
-\item{padj_method}{Character string; the method of multiple-test corrections
-for uses with \link[stats]{p.adjust}. The default is "BH". See
-?p.adjust.methods for additional choices.}
+\item{var_cutoff}{Numeric variance cutoff on `log2FC`. Entries with variances
+smaller than this threshold are excluded from linear modeling. Default is
+`1e-3`.}
 
-\item{method_replace_na}{The method to replace NA values by rows. The default
-is \code{none} by doing nothing. At \code{method_replace_na = min}, the row
-minimums will be used. The argument is only a device to assess \code{pVals},
-e.g., by handling the circumstance of all NA values under one group and
-non-trivial values under another. The setting of \code{min} might be useful
-at the experimenters' discretion of ascribing \code{NA} values to the lack
-of signals. The argument has no effects with \code{impute_na = TRUE}.}
+\item{pval_cutoff}{Numeric raw p-value cutoff (`pVal`). Entries with p-values
+exceeding this threshold are excluded from multiple-testing correction.
+Default is `1.00`.}
 
-\item{var_cutoff}{Numeric; the cut-off in the variances of \code{log2FC}.
-Entries with variances smaller than the threshold will be excluded from
-linear modeling. The default is 1E-3.}
-
-\item{pval_cutoff}{Numeric; the cut-off in significance \code{pVal}. Entries
-with \code{pVals} smaller than the threshold will be excluded from multiple
-test corrections. The default is at \code{1} to include all entries.}
-
-\item{logFC_cutoff}{Numeric; the cut-off in \code{log2FC}. Entries with
-absolute \code{log2FC} smaller than the threshold will be removed from
-multiple test corrections. The default is at \code{log2(1)} to include all
-entries.}
+\item{logFC_cutoff}{Numeric fold-change cutoff on `log2FC`. Entries with
+absolute `log2FC` smaller than this threshold are excluded from
+multiple-testing correction. Default is `log2(1)`.}
 
 \item{df}{The name of a primary data file. By default, it will be determined
 automatically after matching the types of data and analysis with an
@@ -125,46 +106,36 @@ require the fields of significance p-values, the \code{df} will be one of
 determined automatically by the name of the calling function and the value
 of \code{id} in the \code{call}.}
 
-\item{filename}{A file name to output results. The default is
-\code{Peptide_pVals.txt} for peptides and \code{Protein_pVals} for proteins.}
+\item{filename}{File name for saving results. Defaults to `Peptide_pVals.txt`
+for peptides and `Protein_pVals.txt` for proteins.}
 
-\item{...}{User-defined formulas for linear modeling. The syntax starts with a
-tilde, followed by the name of an available column key in
-\code{expt_smry.xlsx} and square brackets. The contrast groups are then
-quoted with one to multiple contrast groups separated by commas. The
- default column key is \code{Term} in \code{expt_smry.xlsx}: \cr \code{~
- Term["A - C", "B - C"]}. \cr \cr Additive random effects are indicated by
-\code{+ (1|col_key_1) + (1|col_key_2)}... Currently only a syntax of single
- contrast are supported for uses with random effects: \cr \code{~ Term["A -
- C"] + (1|col_key_1) + (1|col_key_2)} \cr \cr \code{filter_}: Logical
-expression(s) for the row filtration against data in a primary file of
-\code{Peptide[_impNA].txt} or \code{Protein[_impNA].txt}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements.}
+\item{...}{User-defined formulas for linear modeling (`~ Term["A - C", "B -
+C"]`), optional additive random effects (`+ (1|col_key_1) +
+(1|col_key_2)`), and `filter_` or `arrange_` expressions.}
 }
 \value{
-The primary output is \code{.../Peptide/Model/Peptide_pVals.txt} for
- peptide data or \code{.../Protein/Model/Protein_pVals.txt} for protein data.
- At \code{impute_na = TRUE}, the corresponding outputs are
- \code{Peptide_impNA_pvals.txt} or \code{Protein_impNA_pvals.txt}.
+The primary output is `.../Peptide/Model/Peptide_pVals.txt` for
+  peptide data or `.../Protein/Model/Protein_pVals.txt` for protein data.
+  When `impute_na = TRUE`, outputs are written to `Peptide_impNA_pvals.txt`
+  or `Protein_impNA_pvals.txt`.
 }
 \description{
-\code{pepSig} performs significance tests against peptide log2FC.
+`pepSig` performs significance tests against peptide log2 fold changes.
 
-\code{prnSig} performs significance tests against protein log2FC.
+`prnSig` performs significance tests against protein log2 fold changes.
 }
 \details{
-In general, special characters of \code{+} or \code{-} should be avoided from
+In general, special characters such as `+` or `-` should be avoided in
 contrast terms. Occasionally, such as in biological studies, it may be
-convenient to use \code{A+B} to denote a condition of combined treatment of
-\code{A} and \code{B} . In the case, one can put the term(s) containing
-\code{+} or \code{-} into a pair of pointy brackets. The syntax in the
-following hypothetical example will compare the effects of \code{A}, \code{B},
-\code{A+B} and the average of \code{A} and \code{B} to control \code{C}:
+convenient to use `A+B` to denote a combined treatment of `A` and `B`. In
+that case, put term(s) containing `+` or `-` inside pointy brackets. The
+syntax in the following hypothetical example compares the effects of `A`,
+`B`, `A+B`, and the average of `A` and `B` against control `C`:
 
-\code{prnSig(fml = ~ Term["A - C", "B - C", "<A + B> - C", "(A + B)/2 - C"])}
+`prnSig(fml = ~ Term["A - C", "B - C", "<A + B> - C", "(A + B)/2 - C"])`
 
-Note that \code{<A + B>} stands for one sample and \code{(A + B)} has two
-samples in it.
+Note that `<A + B>` stands for a single combined condition whereas `(A + B)`
+combines two terms.
 }
 \examples{
 \donttest{
@@ -172,56 +143,48 @@ samples in it.
 # Significance tests
 # ===================================
 
-## !!!Require the brief working example in `?load_expts`
+## Requires the working example setup in ?load_expts
 
 ## Global option
 scale_log2r <- TRUE
 
-## Peptides (`Term` etc. are user-defined column keys in expt_smry.xlsx)
+## Peptides (`Term`, `Term_2`, and `Term_3` are column keys in expt_smry.xlsx)
 pepSig(
-  W2_bat = ~ Term["W2.BI.TMT2-W2.BI.TMT1", 
-                  "W2.JHU.TMT2-W2.JHU.TMT1", 
-                  "W2.PNNL.TMT2-W2.PNNL.TMT1"],
-  W2_loc = ~ Term_2["W2.BI-W2.JHU", 
-                    "W2.BI-W2.PNNL", 
-                    "W2.JHU-W2.PNNL"],
-  W16_vs_W2 = ~ Term_3["W16-W2"], 
+  W2_bat = ~ Term[
+    "W2.BI.TMT2-W2.BI.TMT1",
+    "W2.JHU.TMT2-W2.JHU.TMT1",
+    "W2.PNNL.TMT2-W2.PNNL.TMT1"
+  ],
+  W2_loc = ~ Term_2[
+    "W2.BI-W2.JHU",
+    "W2.BI-W2.PNNL",
+    "W2.JHU-W2.PNNL"
+  ],
+  W16_vs_W2 = ~ Term_3["W16-W2"]
 )
 
 pepVol()
 
-## User-specified method
-# Approach 1:
-prnSig(method = "lm")
-
-# Approach 2: depreciated
-prnSig(method = lm)
-
-# Appproach 3:
-my_method <- "lm"
-prnSig(method = my_method)
-
-## Proteins (formulae matched to `pepSig` by default)
+## Proteins (formulas match `pepSig` by default)
 prnSig()
 prnVol()
 
-# Note the incongruity in peptide and protein fold changes
-# (no measures for peptides but for proteins)
-
-#  sequence |   ref    | sample_1 | sample_2 |  log2FC   
-# -------------------------------------------------------
-# prnX_pep1 |    0     |   1.15   |    NA    |    NA
-# prnX_pep2 |    0     |    NA    |   0.05   |    NA
-
-
-#  protein  |   ref    | sample_1 | sample_2 |  log2FC   
-# -------------------------------------------------------
-#   prnX    |    0     |   1.15   |    0.05  |   1.10
+# Note potential differences between peptide and protein fold changes
+# when peptides have missing values in one condition while proteins are observed:
+#
+#  sequence  |   ref    | sample_1 | sample_2 |  log2FC
+# ----------------------------------------------------------
+# prnX_pep1  |    0     |   1.15   |    NA    |    NA
+# prnX_pep2  |    0     |    NA    |   0.05   |    NA
+#
+#  protein   |   ref    | sample_1 | sample_2 |  log2FC
+# ----------------------------------------------------------
+#   prnX     |    0     |   1.15   |   0.05   |   1.10
 
 ## Averaged batch effect
-# (suggest run both `pepSig` and `prnSig` for consistency)
+# Run both `pepSig` and `prnSig` together for consistency
 pepSig(
-  W2_loc_2 = ~ Term["(W2.BI.TMT2+W2.BI.TMT1)/2 - (W2.JHU.TMT2+W2.JHU.TMT1)/2"], 
+  W2_loc_2 = ~ Term["(W2.BI.TMT2+W2.BI.TMT1)/2 - (W2.JHU.TMT2+W2.JHU.TMT1)/2"]
 )
 
 prnSig()
@@ -230,35 +193,17 @@ pepVol()
 prnVol()
 
 ## Random effects
-# NA imputation (suggested for models with random effects)
-pepImp(m = 2, maxit = 2)
-prnImp(m = 5, maxit = 5)
+# Missing-value imputation is recommended before models with random effects
+pepImp(m = 2L, maxit = 2L)
+prnImp(m = 5L, maxit = 5L)
 
-# Single
 pepSig(
   impute_na = TRUE,
   W2_vs_W16_fix = ~ Term_3["W16-W2"],
-  W2_vs_W16_mix = ~ Term_3["W16-W2"] + (1|TMT_Set),
+  W2_vs_W16_mix = ~ Term_3["W16-W2"] + (1 | TMT_Set)
 )
 
 prnSig(impute_na = TRUE)
-
-pepVol()
-prnVol()
-
-# One to multiple (method `lm` for multiple random)
-pepSig(
-  impute_na = TRUE,
-  method = lm,
-  W2_vs_W16_fix = ~ Term_3["W16-W2"],
-  W2_vs_W16_mix = ~ Term_3["W16-W2"] + (1|TMT_Set),
-  W2_vs_W16_mix_2 = ~ Term_3["W16-W2"] + (1|TMT_Set) + (1|Color),
-)
-
-prnSig(
-  impute_na = TRUE,
-  method = "lm",
-)
 
 pepVol()
 prnVol()
@@ -266,62 +211,54 @@ prnVol()
 
 }
 \seealso{
-\emph{Metadata} \cr \code{\link{load_expts}} for metadata preparation
- and a reduced working example in data normalization \cr
+*Metadata* \cr
+[load_expts()] for metadata preparation and a reduced working example in data
+normalization \cr
 
- \emph{Data normalization} \cr \code{\link{normPSM}} for extended examples in
- PSM data normalization \cr \code{\link{PSM2Pep}} for extended examples in
- PSM to peptide summarization \cr \code{\link{mergePep}} for extended
- examples in peptide data merging \cr \code{\link{standPep}} for extended
- examples in peptide data normalization \cr \code{\link{Pep2Prn}} for
- extended examples in peptide to protein summarization \cr
- \code{\link{standPrn}} for extended examples in protein data normalization.
- \cr \code{\link{purgePSM}} and \code{\link{purgePep}} for extended examples
- in data purging \cr \code{\link{pepHist}} and \code{\link{prnHist}} for
- extended examples in histogram visualization. \cr \code{\link{extract_raws}}
- and \code{\link{extract_psm_raws}} for extracting MS file names \cr
+*Data normalization* \cr
+[normPSM()] for extended examples in PSM data normalization \cr [PSM2Pep()]
+for extended examples in PSM to peptide summarization \cr [mergePep()] for
+extended examples in peptide data merging \cr [standPep()] for extended
+examples in peptide data normalization \cr [Pep2Prn()] for extended examples
+in peptide to protein summarization \cr [standPrn()] for extended examples in
+protein data normalization \cr [purgePSM()] and [purgePep()] for extended
+examples in data purging \cr [pepHist()] and [prnHist()] for extended
+examples in histogram visualization \cr [extract_raws()] and
+[extract_psm_raws()] for extracting MS file names \cr
 
- \emph{Variable arguments of `filter_...`} \cr \code{\link{contain_str}},
- \code{\link{contain_chars_in}}, \code{\link{not_contain_str}},
- \code{\link{not_contain_chars_in}}, \code{\link{start_with_str}},
- \code{\link{end_with_str}}, \code{\link{start_with_chars_in}} and
- \code{\link{ends_with_chars_in}} for data subsetting by character strings
- \cr
+*Variable arguments of `filter_...`* \cr
+[contain_str()], [contain_chars_in()], [not_contain_str()],
+[not_contain_chars_in()], [start_with_str()], [end_with_str()],
+[start_with_chars_in()], and [ends_with_chars_in()] for data subsetting by
+character strings \cr
 
- \emph{Missing values} \cr \code{\link{pepImp}} and \code{\link{prnImp}} for
- missing value imputation \cr
+*Missing values* \cr
+[pepImp()] and [prnImp()] for missing value imputation \cr
 
- \emph{Informatics} \cr \code{\link{pepSig}} and \code{\link{prnSig}} for
- significance tests \cr \code{\link{pepVol}} and \code{\link{prnVol}} for
- volcano plot visualization \cr \code{\link{prnGSPA}} for gene set enrichment
- analysis by protein significance pVals \cr \code{\link{gspaMap}} for mapping
- GSPA to volcano plot visualization \cr \code{\link{prnGSPAHM}} for heat map
- and network visualization of GSPA results \cr \code{\link{prnGSVA}} for gene
- set variance analysis \cr \code{\link{prnGSEA}} for data preparation for
- online GSEA. \cr \code{\link{pepMDS}} and \code{\link{prnMDS}} for MDS
- visualization \cr \code{\link{pepPCA}} and \code{\link{prnPCA}} for PCA
- visualization \cr \code{\link{pepLDA}} and \code{\link{prnLDA}} for LDA
- visualization \cr \code{\link{pepHM}} and \code{\link{prnHM}} for heat map
- visualization \cr \code{\link{pepCorr_logFC}}, \code{\link{prnCorr_logFC}},
- \code{\link{pepCorr_logInt}} and \code{\link{prnCorr_logInt}}  for
- correlation plots \cr \code{\link{anal_prnTrend}} and
- \code{\link{plot_prnTrend}} for trend analysis and visualization \cr
- \code{\link{anal_pepNMF}}, \code{\link{anal_prnNMF}},
- \code{\link{plot_pepNMFCon}}, \code{\link{plot_prnNMFCon}},
- \code{\link{plot_pepNMFCoef}}, \code{\link{plot_prnNMFCoef}} and
- \code{\link{plot_metaNMF}} for NMF analysis and visualization \cr
+*Informatics* \cr
+[pepSig()] and [prnSig()] for significance tests \cr [pepVol()] and
+[prnVol()] for volcano plot visualization \cr [prnGSPA()] for gene set
+enrichment analysis by protein significance pVals \cr [gspaMap()] for mapping
+GSPA to volcano plot visualization \cr [prnGSPAHM()] for heat map and network
+visualization of GSPA results \cr [prnGSVA()] for gene set variance analysis
+\cr [prnGSEA()] for data preparation for online GSEA \cr [pepMDS()] and
+[prnMDS()] for MDS visualization \cr [pepPCA()] and [prnPCA()] for PCA
+visualization \cr [pepLDA()] and [prnLDA()] for LDA visualization \cr
+[pepHM()] and [prnHM()] for heat map visualization \cr [pepCorr_logFC()],
+[prnCorr_logFC()], [pepCorr_logInt()], and [prnCorr_logInt()] for correlation
+plots \cr [anal_prnTrend()] and [plot_prnTrend()] for trend analysis and
+visualization \cr [anal_pepNMF()], [anal_prnNMF()], [plot_pepNMFCon()],
+[plot_prnNMFCon()], [plot_pepNMFCoef()], [plot_prnNMFCoef()], and
+[plot_metaNMF()] for NMF analysis and visualization \cr
 
- \emph{Custom databases} \cr \code{\link{Uni2Entrez}} for lookups between
- UniProt accessions and Entrez IDs \cr \code{\link{Ref2Entrez}} for lookups
- among RefSeq accessions, gene names and Entrez IDs \cr
- \code{\link{prepGO}} for \code{\href{http://current.geneontology.org/products/pages/downloads.html}{gene
- ontology}} \cr
- \code{\link{prepMSig}} for \href{https://data.broadinstitute.org/gsea-msigdb/msigdb/release/7.0/}{molecular
- signatures} \cr
- \code{\link{prepString}} and \code{\link{anal_prnString}} for STRING-DB \cr
+*Custom databases* \cr
+[Uni2Entrez()] for lookups between UniProt accessions and Entrez IDs \cr
+[Ref2Entrez()] for lookups among RefSeq accessions, gene names, and Entrez
+IDs \cr [prepGO()] for gene ontology downloads \cr [prepMSig()] for molecular
+signatures \cr [prepString()] and [anal_prnString()] for STRING-DB \cr
 
- \emph{Column keys in PSM, peptide and protein outputs} \cr
- system.file("extdata", "psm_keys.txt", package = "proteoQ") \cr
- system.file("extdata", "peptide_keys.txt", package = "proteoQ") \cr
- system.file("extdata", "protein_keys.txt", package = "proteoQ") \cr
+*Column keys in PSM, peptide, and protein outputs* \cr
+`system.file("extdata", "psm_keys.txt", package = "proteoQ")` \cr
+`system.file("extdata", "peptide_keys.txt", package = "proteoQ")` \cr
+`system.file("extdata", "protein_keys.txt", package = "proteoQ")`
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{find_from_to_transloc}
 \alias{find_from_to_transloc}
-\title{Find translocation outliers between a pair of subcellular compartments.}
+\title{Find translocation outliers between pairs of subcellular compartments.}
 \usage{
 find_from_to_transloc(
   from_to = list(c("CP", "NP"), c("NP", "ChA")),
@@ -24,45 +24,61 @@ find_from_to_transloc(
 )
 }
 \arguments{
-\item{from_to}{The pair of subcellular compartments that defines the scope of
-translocation.}
+\item{from_to}{List of character vectors of length 2 specifying compartment
+pairs (\code{c(from, to)}) that define the scope of translocation.}
 
-\item{key_col}{The key column for measures of translocation. The value is in
-one of \code{c("purity", "loc_score", "entropy")}.}
+\item{key_col}{Key column for measures of translocation; one of
+\code{"purity"}, \code{"loc_score"}, or \code{"entropy"}.}
 
-\item{levels_ref_compartments}{The levels of subcellular compartments.}
+\item{levels_ref_compartments}{Factor levels of subcellular compartments.}
 
-\item{colors}{A color scheme.}
+\item{colors}{Named color vector mapping compartments to colors.}
 
-\item{color_outlier}{The color of outliers.}
+\item{color_outlier}{Color used to highlight outlier points.}
 
-\item{levels_subtype}{The levels of sample subtypes or treatment conditions.}
+\item{levels_subtype}{Character vector of two sample subtypes or treatment
+conditions for pairwise comparison.}
 
-\item{use_updated_subcell}{Logical; if TRUE, use clean subcellular metrics of
-purity etc. Otherwise, use raws subcellular metrics.}
+\item{transloc_co}{Numeric threshold on \code{abs(delta_loc_score)} used to
+flag translocation outliers.}
 
-\item{id}{An identifier.}
+\item{use_updated_subcell}{Logical; if \code{TRUE}, read cleaned subcellular
+metrics from \code{subcell_update}; otherwise read raw trend output.}
 
-\item{dat_dir}{The current working directory.}
+\item{col_select}{Column name in \code{label_scheme} used to filter selected
+samples.}
 
-\item{filepath}{An output filepath.}
+\item{col_order}{Column name used for ordering.}
 
-\item{scale_log2r}{Not used. Logical; scale log2Ratio values or not.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{impute_na}{Not used. Loigcal; impute missing values or not.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{...}{Additional arguments.}
+\item{filepath}{Output file path. Defaults to
+\code{file.path(dat_dir, "Protein", "Transloc")}.}
+
+\item{scale_log2r}{Not used. Logical; whether to scale log2-ratio values.}
+
+\item{impute_na}{Not used. Logical; whether to impute missing values.}
+
+\item{...}{Additional arguments, including plot dimensions and aesthetics
+(\code{ncol}, \code{nrow}, \code{size}, \code{alpha}, \code{width},
+\code{height}, \code{dpi}).}
 }
 \value{
-A table of \code{corr_subcell_combined.tsv}.
+Invisible data frame written to \code{corr_subcell_combined.tsv}.
 }
 \description{
-Find translocation outliers between a pair of subcellular compartments.
+Computes pairwise subtype differences in subcellular metrics (such as
+\code{purity}, \code{loc_score}, or \code{entropy}) across compartment
+pairs, filters low-fidelity translocation entries, flags outliers above
+\code{transloc_co}, and writes output tables and scatter plots.
 }
 \examples{
 \donttest{
 res <- find_from_to_transloc(
   from_to = list(c("CP", "NP"), c("NP", "ChA")),
-  levels_subtype = c("Veh", "TG"), transloc_co = .3, width = 9, height = 3.4)
+  levels_subtype = c("Veh", "TG"), transloc_co = 0.3, width = 9, height = 3.4
+)
 }
 }

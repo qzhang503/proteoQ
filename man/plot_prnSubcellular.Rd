@@ -38,7 +38,7 @@ plot_prnSubcellular(
 )
 }
 \arguments{
-\item{dat_dir}{The working directory.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
 \item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
 Samples corresponding to non-empty entries under \code{col_group} will be
@@ -46,7 +46,7 @@ used for sample grouping in the indicated analysis. At the NULL default, the
 column key \code{Group} will be used. No data annotation by groups will be
 performed if the fields under the indicated group column is empty.}
 
-\item{levels_group}{The levels of data groups.}
+\item{levels_group}{Factor or character levels of data groups.}
 
 \item{col_select}{Character string to a column key in \code{expt_smry.xlsx}.
 At the \code{NULL} default, the column key of \code{Select} in
@@ -61,53 +61,51 @@ samples in graphic outputs or top-to-bottom arrangement in text outputs. At
 the NULL default, the column key \code{Order} will be used. If values under
 column \code{Order} are left blank, samples will be ordered by their names.}
 
-\item{col_fraction}{The column key to sample fractions.}
+\item{col_fraction}{Column key to sample fractions.}
 
-\item{levels_fraction}{The levels of subcellular fractions.}
+\item{levels_fraction}{Factor or character levels of subcellular fractions.}
 
-\item{col_subtype}{Only applicable to subcellular data analysis for assessing
-sub-group fraction purity etc. Character string to a column key in
-\code{expt_smry.xlsx} indicating sample subtypes linked to subcellular
-fractions. This is needed, e.g., when each subcellular fraction contain
-multiple subtypes of control, treated etc. and purity will be asssessed
-independently.}
+\item{col_subtype}{For use with subcellular data. Column key in metadata
+(\code{expt_smry.xlsx}) linking to sample subtypes, e.g.,
+\code{Control}, \code{Treated}.}
 
-\item{levels_subtype}{The levels of sample subtypes, e.g., Control, Treated.}
+\item{levels_subtype}{Factor or character levels of sample subtypes, e.g.,
+\code{Control}, \code{Treated}.}
 
-\item{tie_method}{Not used. A method for tie-breaking.}
+\item{tie_method}{Not used. Method for tie-breaking.}
 
-\item{type_supervision}{For uses with supervised learning: \code{sole},
-supervised learning only; \code{both}, both supervised and unsupervised
-learning.}
+\item{type_supervision}{Supervision mode for use with supervised learning:
+\code{"sole"} for supervised learning only; \code{"both"} for both
+supervised and unsupervised learning.}
 
-\item{qt}{The quantile of protein localization scores within a leading
+\item{qt}{Quantile of protein localization scores within a leading
 subcellular compartment for thresholding subcellular compartment
 specificity.}
 
-\item{min_prob_co}{A default probability cut-off between high and low probability
-profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
-both} in supervised learning.}
+\item{min_prob_co}{Default probability cut-off between high and low
+probability profiles for use at \code{method_prob_co = "static"} and
+\code{type_supervision = "both"} in supervised learning.}
 
-\item{method_prob_co}{A method to determine \code{min_prob_co} in supervised
-learning. At \code{static}, \code{min_prob_co} will be used. At \code{dynmaic},
-\code{min_prob_co} will be obtained dynamically from data.}
+\item{method_prob_co}{Method to determine \code{min_prob_co} in supervised
+learning. With \code{"static"}, \code{min_prob_co} is used directly; with
+\code{"dynamic"}, \code{min_prob_co} is obtained dynamically from data.}
 
-\item{threshold}{Threshold of the left tail of the higher probability
-profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
-both} in supervised learning.}
+\item{threshold}{Threshold of the left tail of the higher probability profile
+in two-logit mixtures at \code{method_prob_co = "dynamic"} and
+\code{type_supervision = "both"} in supervised learning.}
 
-\item{n_clust}{Numeric vector; the number(s) of clusters that data will be
-divided into. At the NULL default, it will be determined by the gap method
-in \code{\link[cluster]{clusGap}}. The \code{n_clust} overwrites the
-argument \code{centers} in \code{\link[e1071]{cmeans}}.}
+\item{n_clust}{Numeric vector specifying cluster count(s). If `NULL`, the
+number of clusters is estimated via [cluster::clusGap()]. Overrides
+`centers` in [e1071::cmeans()] or [stats::kmeans()] and `k` in
+[cluster::clara()] or [cluster::pam()].}
 
-\item{panel_ids}{A subset of panel IDs for visualization.}
+\item{panel_ids}{Optional vector of panel IDs to subset for plotting.}
 
-\item{pat}{The pattern of input filenames.}
+\item{pat}{Regex pattern of input filenames.}
 
-\item{ext}{The extension of input filenames.}
+\item{ext}{File extension of input filenames.}
 
-\item{data_type}{The type of input data.}
+\item{data_type}{Type of input data.}
 
 \item{scale_log2r}{Logical; if TRUE, adjusts \code{log2FC} to the same scale
 of standard deviation across all samples. The default is TRUE. At
@@ -117,45 +115,34 @@ be used.}
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}
 
-\item{impute_na}{Logical; if TRUE, data with the imputation of missing values
-will be used. The default is FALSE.}
+\item{impute_na}{Logical. If `TRUE`, uses data with imputed missing values.
+Default is `FALSE`.}
 
-\item{df2}{Character vector or string; the name(s) of secondary data file(s).
-An informatic task, i.e. \code{anal_prnTrend(...)} against a primary
-\code{df} generates secondary files such as
-\code{Protein_Trend_Z_nclust6.txt} etc. See also \code{\link{prnHist}} for
-the description of a primary \code{df}; \code{\link{normPSM}} for the lists
-of \code{df} and \code{df2}.}
+\item{df2}{Optional character vector of secondary trend output filenames
+generated by [anal_prnTrend()] (such as `Protein_Trend_Z_nclust6.txt`).}
 
-\item{filepath}{Use system default.}
+\item{filepath}{Character scalar specifying the output directory path. If
+`NULL`, defaults to `file.path(dat_dir, "Protein", "Trend")`.}
 
 \item{filename}{A representative file name to outputs. By default, it will be
 determined automatically by the name of the current call.}
 
-\item{make_plot}{Logical; to bypass the plotting at FALSE.}
+\item{make_plot}{Logical; set to \code{FALSE} to bypass plotting.}
 
 \item{theme}{A
 \href{https://ggplot2.tidyverse.org/reference/ggtheme.html}{ggplot2} theme,
 i.e., theme_bw(), or a custom theme. At the NULL default, a system theme
 will be applied.}
 
-\item{...}{\code{filter_}: Variable argument statements for the row
-filtration against data in a primary file linked to \code{df}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-\code{arrange_}: Variable argument statements for the row ordering against
-data in a primary file linked to \code{df}. See also \code{\link{prnHM}}
-for the format of \code{arrange_} statements. \cr \cr Additional arguments
-for \link[e1071]{cmeans}, \link[stats]{kmeans}, \link[cluster]{clara},
-\link[cluster]{pam}. Note that \code{centers} in \link[e1071]{cmeans} or
-\link[stats]{kmeans} is replaced with \code{n_clust}. The same applies to
-\code{k} in \link[cluster]{clara} or \link[cluster]{pam}. \cr With
-\link[e1071]{cmeans}, \code{m} is according to Schwaemmle and Jensen if not
-provided; \cr \code{x} is disabled with input data being determined
-automatically.}
-
-\item{col_subtye}{For uses with subcellular data. The column key in metadata
-(\code{expt_smry.xlsx}) linking to sample sub-types, e.g., \code{Control,
-Treated}.}
+\item{...}{Additional arguments:
+- `filter_`: Row-filtering expressions against the linked primary table; see
+  [normPSM()].
+- `arrange_`: Row-ordering expressions against the linked primary table; see
+  [prnHM()].
+- Algorithm-specific arguments forwarded to [e1071::cmeans()],
+  [stats::kmeans()], [cluster::clara()], or [cluster::pam()]. For
+  [e1071::cmeans()], `m` follows Schwaemmle and Jensen when omitted, and
+  `x` is determined automatically.}
 }
 \description{
 \code{plot_prnSubcellular} plots the subcellular purity of protein
@@ -166,7 +153,7 @@ expressions from \code{\link{anal_prnTrend}} or the probabilities from
 \donttest{
 # c("Veh_CP", "TG_CP", "Veh_NP", "TG_NP", "Veh_ChA", "TG_ChA")
 levels_group <- load_ls_group(dat_dir = dat_dir) |>
-  dplyr::arrange_at("Order") |>
+  dplyr::arrange(.data[["Order"]]) |>
   dplyr::pull("Group") |>
   unique()
 
@@ -176,9 +163,12 @@ levels_subtype <- c("Veh", "TG")
 # Automatic deduction of 'levels_group' or overruled with custom orders
 plot_prnSubcellular(
   # levels_group = levels_group,
-  col_fraction = "Fraction", levels_fraction = levels_fraction,
-  col_subtype = "Type", levels_subtype = levels_subtype,
-  ncol = 4, limitsize = FALSE,
+  col_fraction = "Fraction",
+  levels_fraction = levels_fraction,
+  col_subtype = "Type",
+  levels_subtype = levels_subtype,
+  ncol = 4,
+  limitsize = FALSE
 )
 }
 }

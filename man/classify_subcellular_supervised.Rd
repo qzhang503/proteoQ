@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{classify_subcellular_supervised}
 \alias{classify_subcellular_supervised}
-\title{A wrapper of classifying subcellular locations.}
+\title{Supervised classification of subcellular locations.}
 \usage{
 classify_subcellular_supervised(
   id = "gene",
@@ -17,12 +17,11 @@ classify_subcellular_supervised(
   levels_ref_compartments = NULL,
   col_subtype = NULL,
   levels_subtype = NULL,
-  col_select = NULL,
-  col_order = NULL,
   col_score = c("loc_score", "purity"),
   type_supervision = c("both", "sole"),
   qt = 0.75,
   choice = c("cmeans", "clara", "kmeans", "pam", "fanny"),
+  min_prob_co = NA,
   method_prob_co = c("dynamic", "static"),
   threshold = 0.05,
   min_prot_n_peps = 2L,
@@ -31,90 +30,120 @@ classify_subcellular_supervised(
   dat_dir = NULL,
   filepath = NULL,
   label_scheme = NULL,
+  col_select = NULL,
+  col_order = NULL,
   make_plot = FALSE,
   seed = 42L,
   ...
 )
 }
 \arguments{
-\item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
-\code{prot_acc} and \code{gene}.}
+\item{id}{Character string; one of \code{"pep_seq"}, \code{"pep_seq_mod"},
+\code{"prot_acc"}, and \code{"gene"}.}
 
-\item{species}{A species in one of \code{"human", "mouse", "rat"} for
-identifying the database of reference markers.}
+\item{species}{Character string specifying the species (\code{"human"},
+\code{"mouse"}, or \code{"rat"}) for identifying reference subcellular
+markers.}
 
-\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
-\code{n_clust = 16:36} is used.}
+\item{n_clust}{Integer vector giving the range of cluster numbers to evaluate.
+Defaults to \code{16:36}.}
 
-\item{df_ref}{A data frame of reference markers. See also the help document.}
+\item{df_ref}{Optional data frame of reference subcellular markers. See the
+package reference documentation for expected columns.}
 
-\item{col_ref}{The column key in \code{df_ref} indicating the classes of
-subcellular compartments. The current available value is one of
-\code{location}, \code{location_slim3}. It will be automatically determined
-at the \code{NULL} default.}
+\item{col_ref}{Column name in \code{df_ref} indicating subcellular
+compartment classes (e.g., \code{"location"} or \code{"location_slim3"}).
+Determined automatically when \code{NULL}.}
 
-\item{levels_group}{The levels of data group for ordering on the X-axis in
-  visualization.
+\item{col_group}{Column name in the sample metadata defining data groups.}
 
-  The values stand for pseudo group levels, which are typically different to
-  experimental group levels that are based on sample fractions.}
+\item{levels_group}{Character vector specifying the ordering of data groups on
+the X-axis in visualizations. These represent pseudo-group levels, which
+typically differ from experimental group levels based on sample fractions.}
 
-\item{col_fraction}{The column key to subcellular fractions.}
+\item{col_fraction}{Column name specifying subcellular fractions.}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
+\item{levels_fraction}{Character vector specifying the levels of subcellular
+fractions or compartments.}
 
-\item{levels_ref_compartments}{Levels of reference compartments.}
+\item{levels_ref_compartments}{Character vector specifying the levels of
+reference compartments.}
 
-\item{levels_subtype}{The levels of sample subtypes, e.g., Control, Treated.}
+\item{col_subtype}{Column name defining sample subtypes.}
 
-\item{col_score}{The column key to score metrics. \code{loc_score} includes
-entropy effects. \code{purity} uses (pseudo) fraction purity.}
+\item{levels_subtype}{Character vector specifying sample subtype levels
+(e.g., \code{c("Control", "Treated")}).}
 
-\item{type_supervision}{\code{sole}, supervised learning only; \code{both},
-both supervised and unsupervised learning.}
+\item{col_score}{Character string specifying the score metric; one of
+\code{"loc_score"} (incorporates entropy effects) or \code{"purity"}
+(uses pseudo-fraction purity).}
 
-\item{qt}{The quantile of protein localization scores within a leading
-subcellular compartment for thresholding subcellular compartment
-specificity.}
+\item{type_supervision}{Character string specifying supervision mode:
+\code{"both"} for supervised and unsupervised learning, or \code{"sole"}
+for supervised learning only.}
 
-\item{choice}{A clustering method.}
+\item{qt}{Numeric quantile threshold of protein localization scores within a
+leading subcellular compartment used to assess compartment specificity.}
 
-\item{method_prob_co}{A method to determine \code{min_prob_co} in supervised
-learning. At \code{static}, \code{min_prob_co} will be used directly. At
-\code{dynmaic}, \code{min_prob_co} will be obtained dynamically from data.}
+\item{choice}{Unsupervised clustering method used to group supervised
+pseudo-fractions; one of \code{"cmeans"}, \code{"clara"}, \code{"kmeans"},
+\code{"pam"}, or \code{"fanny"}.}
 
-\item{min_prot_n_peps}{The minimum number of detected peptides under a
-protein for consideration.}
+\item{min_prob_co}{Minimum probability cutoff separating high- and
+low-probability profiles when \code{method_prob_co = "static"} and
+\code{type_supervision = "both"}. When \code{NA}, defaults to
+\code{min(2 / n_fracs, 0.5)}, where \code{n_fracs} is the number of unique
+experimental subcellular fractions.}
 
-\item{ranges}{for \code{cost} and \code{gamma} for grid searching with
-\code{radial} kernel.}
+\item{method_prob_co}{Method for determining \code{min_prob_co} in
+supervised learning: \code{"static"} uses \code{min_prob_co} directly;
+\code{"dynamic"} infers the cutoff from the data.}
 
-\item{adjust_weights}{Logical; adjust class weights by Bayesian's priors or
-not.}
+\item{threshold}{Numeric significance or filtering threshold passed
+downstream.}
 
-\item{dat_dir}{The working directory.}
+\item{min_prot_n_peps}{Minimum integer number of detected peptides per
+protein required for inclusion.}
 
-\item{filepath}{A filepath for inputs and outputs. The default is
-\code{file.path(filepath, "Protein", "Trend")}}
+\item{ranges}{Named list with \code{cost} and \code{gamma} numeric vectors for
+grid search with an SVM radial kernel.}
 
-\item{make_plot}{Logical; an option to plot clusters of probabilities.}
+\item{adjust_weights}{Logical; whether to adjust class weights using Bayesian
+priors.}
 
-\item{seed}{A random seed.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{...}{Additional arguments.}
+\item{filepath}{Input/output directory path. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 
-\item{min_prob_co}{A default minimum probability cut-off between high and
-low probability profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
-both} in supervised learning.}
+\item{label_scheme}{Sample metadata table. Loaded via
+\code{load_ls_group(dat_dir)} when \code{NULL}.}
 
-\item{use_cache}{Logical; Use cached results or not.}
+\item{col_select}{Optional column name in \code{label_scheme} used to filter
+out rows with \code{NA} values.}
+
+\item{col_order}{Optional column ordering specification passed to
+\code{anal_prnTrend()}.}
+
+\item{make_plot}{Logical; whether to generate cluster probability plots.}
+
+\item{seed}{Integer random seed for reproducibility.}
+
+\item{...}{Additional arguments passed to internal routines (e.g.,
+\code{use_cache}).}
 }
 \description{
-A wrapper of classifying subcellular locations.
+Runs an end-to-end supervised and optional unsupervised subcellular
+classification workflow: prepares intensity/trend data, trains radial-kernel
+SVM models per subtype via \code{\link{svmSubcell}}, clusters predicted
+probabilities/localization scores via \code{\link{cluster_svmprobs}},
+joins sample group metadata via \code{\link{join_subcell_group}}, and
+summarizes/plots compartment scores via \code{\link{plot_prnSubcellular}}
+and \code{\link{plotTrend}}.
 }
 \examples{
 \donttest{
-### 1. Prepare metadata to work space
+### 1. Prepare metadata to workspace
 library(proteoQ)
 
 species <- "mouse"
@@ -129,53 +158,55 @@ load_expts()
 
 ### 2. Prepare peptide and protein tables
 ## 2.1 Process DIANN inputs
-makePepDIANN(fasta = fasta, use_lowercase_aa = TRUE,)
+makePepDIANN(fasta = fasta, use_lowercase_aa = TRUE)
 makeProtDIANN(fasta = fasta)
 
-## 2.2 Standardize peptide and protein data by human subset
+## 2.2 Standardize peptide and protein data by selected species subset
 standPep(
-  method_align = "MC", 
-  range_log2r = c(5, 95), 
-  range_int = c(5, 95), 
-  n_comp = 3, 
-  seed = 749662, 
-  maxit = 200, 
-  epsilon = 1e-05, 
-  slice_ = exprs(species == !!species),
+  method_align = "MC",
+  range_log2r = c(5, 95),
+  range_int = c(5, 95),
+  n_comp = 3,
+  seed = 749662,
+  maxit = 200,
+  epsilon = 1e-05,
+  slice_ = exprs(species == !!species)
 )
 
 standPrn(
-  method_align = "MC", 
-  range_log2r = c(5, 95), 
-  range_int = c(5, 95), 
-  n_comp = 2, 
-  seed = 749662, 
-  maxit = 200, 
-  epsilon = 1e-05, 
-  slice_ = exprs(species == !!species),
+  method_align = "MC",
+  range_log2r = c(5, 95),
+  range_int = c(5, 95),
+  n_comp = 2,
+  seed = 749662,
+  maxit = 200,
+  epsilon = 1e-05,
+  slice_ = exprs(species == !!species)
 )
-
 
 ### 3. Metadata
 ## 3.1 Link metadata column keys
 load(file.path(dat_dir, "label_scheme.rda"))
 
 col_select <- "Select"
-col_order  <- "Order"
-col_group  <- "Group" # For quantile summary of experimental expression data
+col_order <- "Order"
+col_group <- "Group" # For quantile summary of experimental expression data
 
 col_fraction <- "Fraction"
-levels_fraction <- c("1K", "3K", "5K", "9K", "12K", "15K", "30K", "79K", "120K", "SN")
+levels_fraction <- c(
+  "1K", "3K", "5K", "9K", "12K", "15K", "30K", "79K", "120K", "SN"
+)
 
-col_subtype  <- "Type"
-levels_subtype  <- "Acute_D2" # Need to match the value in 'label_scheme'
+col_subtype <- "Type"
+levels_subtype <- "Acute_D2" # Need to match the value in 'label_scheme'
 
 ## 3.2 Prepare reference markers
 # Reference marker compartments (pseudo fractions)
-levels_ref_compartments = c(
-  "Cytosol", "Endosome", "ER", "Golgi", "Nucleus", "Lysosome", 
-  "Mitochondrion", "Peroxisome", "PM", "Proteasome", "Ribosome", 
-  "Centrosome", "P_body", "Stress_granule") # "Chromatin", 
+levels_ref_compartments <- c(
+  "Cytosol", "Endosome", "ER", "Golgi", "Nucleus", "Lysosome",
+  "Mitochondrion", "Peroxisome", "PM", "Proteasome", "Ribosome",
+  "Centrosome", "P_body", "Stress_granule"
+) # "Chromatin",
 
 if (FALSE) {
   data(list = paste0("subcell_", abbr_species))
@@ -183,24 +214,26 @@ if (FALSE) {
 }
 
 colors_ref <- c(
-  Cytosol = "#E41A1C", Nucleus = "#984EA3", # Chromatin = "#FF7F00", 
-  Centrosome = "#00BFFF", ER = "#377EB8", Mitochondrion = "#4DAF4A", 
-  Lysosome = "#FFFF33", Golgi = "#008080", PM = "#A65628", 
-  Proteasome = "#F781BF", Peroxisome = "#3A1188", Endosome = "#808000", 
-  Ribosome = "#882255",P_body = "#99d8c9", Stress_granule = "#fee6ce")
+  Cytosol = "#E41A1C", Nucleus = "#984EA3", # Chromatin = "#FF7F00",
+  Centrosome = "#00BFFF", ER = "#377EB8", Mitochondrion = "#4DAF4A",
+  Lysosome = "#FFFF33", Golgi = "#008080", PM = "#A65628",
+  Proteasome = "#F781BF", Peroxisome = "#3A1188", Endosome = "#808000",
+  Ribosome = "#882255", P_body = "#99d8c9", Stress_granule = "#fee6ce"
+)
 
 col_ref <- "location" # The column key in 'df_ref' encoding 'levels_ref_compartments'
 
 df_ref <- load_ref_markers(
-  species = species, col_ref = col_ref, 
-  levels_ref_compartments = levels_ref_compartments)
+  species = species,
+  col_ref = col_ref,
+  levels_ref_compartments = levels_ref_compartments
+)
 
-## 3.3 Set up pseudo sample groups 
+## 3.3 Set up pseudo sample groups
 # (typically different to experimental groups with supervised learning)
 # Use the format of [levels_subtype]_[levels_ref_compartments]
-levels_pseudo_group <- 
+levels_pseudo_group <-
   c(outer(levels_subtype, levels_ref_compartments, paste, sep = "_"))
-
 
 ### 4. Classification of protein subcellular locations (supervised)
 n_clust <- 16:36
@@ -209,14 +242,22 @@ min_prot_n_peps <- 2
 ## 4.1 Initial unsupervised classification
 ## SVM classification to assess marker qualities
 classify_subcellular_supervised(
-  id = id, species = species, n_clust = n_clust, col_group = col_group, 
-  col_fraction = col_fraction, levels_fraction = levels_fraction,
-  col_subtype = col_subtype, levels_subtype = levels_subtype, 
-  df_ref = df_ref, col_ref = col_ref, levels_group = levels_pseudo_group, 
-  levels_ref_compartments = levels_ref_compartments, 
+  id = id,
+  species = species,
+  n_clust = n_clust,
+  col_group = col_group,
+  col_fraction = col_fraction,
+  levels_fraction = levels_fraction,
+  col_subtype = col_subtype,
+  levels_subtype = levels_subtype,
+  df_ref = df_ref,
+  col_ref = col_ref,
+  levels_group = levels_pseudo_group,
+  levels_ref_compartments = levels_ref_compartments,
   
   # Sole SVM without prior weight adjustments
-  type_supervision = "sole", adjust_weights = FALSE, 
+  type_supervision = "sole",
+  adjust_weights = FALSE
 )
 
 ## 4.2 UMAP visualization of marker proteins
@@ -227,79 +268,104 @@ colors_frac <- colors_ref
 
 # Combined SVM UMAP
 plot_prnSubcell_UMAP(
-  species = species, 
-  method_supervision = method_supervision, 
+  species = species,
+  method_supervision = method_supervision,
   # "log10Int" for consistency with SVM learning in 'classify_subcellular_supervised'
   key_col = "log10Int",
-  
-  col_group = col_group, levels_group = levels_pseudo_group, 
-  col_subtype = col_subtype, levels_subtype = levels_subtype,
-  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, colors_frac = colors_frac, 
-  col_pred = "svm", levels_pred = levels_ref_compartments, 
-  
-  levels_ref_compartments = levels_ref_compartments, colors_ref = colors_ref, 
-  
-  alpha = 1, drop = TRUE, 
-  dat_dir = dat_dir, 
-  xmin = -8, xmax = 10, ymin = -12, ymax = 10, 
-  wrap_facets = TRUE, nrow = 2, ncol = 7, 
-  width_sep = 14, height_sep = 4, 
-  width_combined = 5.5, height_combined = 4, 
-  use_cache = TRUE, seed = 123, 
-  
-  filename = "svm.png", 
+  col_group = col_group,
+  levels_group = levels_pseudo_group,
+  col_subtype = col_subtype,
+  levels_subtype = levels_subtype,
+  col_fraction = col_fraction,
+  levels_fraction = levels_ref_compartments,
+  colors_frac = colors_frac,
+  col_pred = "svm",
+  levels_pred = levels_ref_compartments,
+  levels_ref_compartments = levels_ref_compartments,
+  colors_ref = colors_ref,
+  alpha = 1,
+  drop = TRUE,
+  dat_dir = dat_dir,
+  xmin = -8,
+  xmax = 10,
+  ymin = -12,
+  ymax = 10,
+  wrap_facets = TRUE,
+  nrow = 2,
+  ncol = 7,
+  width_sep = 14,
+  height_sep = 4,
+  width_combined = 5.5,
+  height_combined = 4,
+  use_cache = TRUE,
+  seed = 123,
+  filename = "svm.png"
 )
 
 # Each facet corresponding to a pseudo fraction
 plot_prnSubcell_UMAP(
-  species = species, 
-  method_supervision = method_supervision, 
+  species = species,
+  method_supervision = method_supervision,
   key_col = "log10Int",
-  
-  col_group = col_group, levels_group = levels_pseudo_group, 
-  col_subtype = col_subtype, levels_subtype = levels_subtype, 
-  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, colors_frac = colors_frac, 
-  col_pred = "svm", levels_pred = levels_ref_compartments, 
+  col_group = col_group,
+  levels_group = levels_pseudo_group,
+  col_subtype = col_subtype,
+  levels_subtype = levels_subtype,
+  col_fraction = col_fraction,
+  levels_fraction = levels_ref_compartments,
+  colors_frac = colors_frac,
+  col_pred = "svm",
+  levels_pred = levels_ref_compartments,
   
   # Reference database
-  df_ref = df_ref, 
+  df_ref = df_ref,
   
-  # Map markers to the full proteome 
-  highlight_markers = TRUE, colors_ref = colors_ref, 
-  
-  levels_ref_compartments = levels_ref_compartments, col_ref = col_ref, 
+  # Map markers to the full proteome
+  highlight_markers = TRUE,
+  colors_ref = colors_ref,
+  levels_ref_compartments = levels_ref_compartments,
+  col_ref = col_ref,
   
   # Each facet correspond to a pseudo fraction
-  wrap_facets = TRUE, wrap_facets_by = col_fraction, 
+  wrap_facets = TRUE,
+  wrap_facets_by = col_fraction,
   
   # Control the aesthetics
-  xmin = -8, xmax = 10, ymin = -12, ymax = 8, nrow = 2, ncol = 7, 
-  break_width = 5, hide_grids = TRUE, drop = TRUE, 
-  width_combined = 5.75, height_combined = 4, 
-  width_sep = 21, height_sep = 6, 
-  
-  use_cache = TRUE, seed = 123, 
-  
-  filename = "markers_umap_no_grid.png", 
+  xmin = -8,
+  xmax = 10,
+  ymin = -12,
+  ymax = 8,
+  nrow = 2,
+  ncol = 7,
+  break_width = 5,
+  hide_grids = TRUE,
+  drop = TRUE,
+  width_combined = 5.75,
+  height_combined = 4,
+  width_sep = 21,
+  height_sep = 6,
+  use_cache = TRUE,
+  seed = 123,
+  filename = "markers_umap_no_grid.png"
 )
 
 ## 4.3 User-defined polygons for identifying markers according to the above UMAP
 # Can have multiple polygons under one subcellular compartment
 polygons <- list(
   Acute_D2 = list(
-    Cytosol = list(x = c(-7, 4.5, 4.5, -7), y = c(1, 1, 8, 8)), 
-    Endosome = list(x = c(4.5, 8, 8, 4.5), y = c(1, 1, 5, 5)), 
-    ER = list(x = c(3, 7, 7, 3), y = c(-4.5, -4.5, 5, 5)), 
-    Golgi = list(x = c(3, 5, 5, 3), y = c(-4.5, -4.5, -1, -1)), 
-    Nucleus = list(x = c(-8, 6, 6, 2.5, -1, -8), y = c(-4.5, -4.5, -.5, -.5, 2.5, 2.5)), 
-    Lysosome = list(x = c(7.5, 10, 10, 7.5), y = c(-0.5, -0.5, 1.5, 1.5)), 
-    Mitochondrion = list(x = c(-1.5, 1.5, 1.5, -1.5), y = c(-12, -12, -8, -8)), 
-    Peroxisome = list(x = c(4.5, 6.5, 6.5, 4.5), y = c(-2, -2, 3.5, 3.5)), 
-    PM = list(x = c(-.5, 7.5, 7.5, -.5), y = c(1, 1, 4.5, 4.5)), 
-    Proteasome = list(x = c(-7, -4, -4, -7), y = c(2, 2, 3.5, 3.5)), 
-    Ribosome = list(x = c(-7, -4, -4, -7), y = c(-3, -3, -.5, -.5)), 
-    Centrosome = list(x = c(-4, 4, 4, -4), y = c(-4.5, -4.5, 0, 0)), 
-    P_body = list(x = c(-5, -2, -2, -5), y = c(-3, -3, 3, 3)), 
+    Cytosol = list(x = c(-7, 4.5, 4.5, -7), y = c(1, 1, 8, 8)),
+    Endosome = list(x = c(4.5, 8, 8, 4.5), y = c(1, 1, 5, 5)),
+    ER = list(x = c(3, 7, 7, 3), y = c(-4.5, -4.5, 5, 5)),
+    Golgi = list(x = c(3, 5, 5, 3), y = c(-4.5, -4.5, -1, -1)),
+    Nucleus = list(x = c(-8, 6, 6, 2.5, -1, -8), y = c(-4.5, -4.5, -0.5, -0.5, 2.5, 2.5)),
+    Lysosome = list(x = c(7.5, 10, 10, 7.5), y = c(-0.5, -0.5, 1.5, 1.5)),
+    Mitochondrion = list(x = c(-1.5, 1.5, 1.5, -1.5), y = c(-12, -12, -8, -8)),
+    Peroxisome = list(x = c(4.5, 6.5, 6.5, 4.5), y = c(-2, -2, 3.5, 3.5)),
+    PM = list(x = c(-0.5, 7.5, 7.5, -0.5), y = c(1, 1, 4.5, 4.5)),
+    Proteasome = list(x = c(-7, -4, -4, -7), y = c(2, 2, 3.5, 3.5)),
+    Ribosome = list(x = c(-7, -4, -4, -7), y = c(-3, -3, -0.5, -0.5)),
+    Centrosome = list(x = c(-4, 4, 4, -4), y = c(-4.5, -4.5, 0, 0)),
+    P_body = list(x = c(-5, -2, -2, -5), y = c(-3, -3, 3, 3)),
     Stress_granule = list(x = c(-6.5, -3, -3, -6.5), y = c(-3, -3, 1, 1))
   )
 )
@@ -308,109 +374,154 @@ polygons <- list(
 
 ## 4.4 Confirmatory visualization of polygons
 plot_prnSubcell_UMAP(
-  species = species, 
-  method_supervision = method_supervision, 
-  key_col = "log10Int", 
-  
-  col_group = col_group, levels_group = levels_pseudo_group, 
-  col_subtype = col_subtype, levels_subtype = levels_subtype, 
-  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, colors_frac = colors_frac, 
-  col_pred = "svm", levels_pred = levels_ref_compartments, 
-  
-  df_ref = df_ref, col_ref = col_ref, 
-  highlight_markers = TRUE, colors_ref = colors_ref, 
+  species = species,
+  method_supervision = method_supervision,
+  key_col = "log10Int",
+  col_group = col_group,
+  levels_group = levels_pseudo_group,
+  col_subtype = col_subtype,
+  levels_subtype = levels_subtype,
+  col_fraction = col_fraction,
+  levels_fraction = levels_ref_compartments,
+  colors_frac = colors_frac,
+  col_pred = "svm",
+  levels_pred = levels_ref_compartments,
+  df_ref = df_ref,
+  col_ref = col_ref,
+  highlight_markers = TRUE,
+  colors_ref = colors_ref,
   levels_ref_compartments = levels_ref_compartments,
   
   # Show confirmatory polygons
   polygons = polygons,
   
   # Use polygon interiors for markers
-  exclude_inside = FALSE, 
-  
-  wrap_facets = TRUE, wrap_facets_by = col_fraction, 
-  xmin = -8, xmax = 10, ymin = -12, ymax = 8, nrow = 2, ncol = 7, 
-  break_width = 5, hide_grids = TRUE, drop = FALSE, 
-  width_combined = 5.75, height_combined = 4, 
-  width_sep = 21, height_sep = 6, 
-  use_cache = TRUE, seed = 123, 
-  
-  filename = "polygon_no_grid.png", 
+  exclude_inside = FALSE,
+  wrap_facets = TRUE,
+  wrap_facets_by = col_fraction,
+  xmin = -8,
+  xmax = 10,
+  ymin = -12,
+  ymax = 8,
+  nrow = 2,
+  ncol = 7,
+  break_width = 5,
+  hide_grids = TRUE,
+  drop = FALSE,
+  width_combined = 5.75,
+  height_combined = 4,
+  width_sep = 21,
+  height_sep = 6,
+  use_cache = TRUE,
+  seed = 123,
+  filename = "polygon_no_grid.png"
 )
 
 ## 4.5 Update reference database
 df_ref_0 <- df_ref
 
 df_ref <- update_ref_markers(
-  df_ref = df_ref, col_ref = col_ref, id = id, species = species, 
-  col_fraction = col_fraction)
+  df_ref = df_ref,
+  col_ref = col_ref,
+  id = id,
+  species = species,
+  col_fraction = col_fraction
+)
 
 ## 4.6 Classification at type_supervision = "both" against the updated reference
-ranges <- get_svm_pars()
+# ranges <- get_svm_pars()
 # ranges[["gamma"]] <- ranges[["gamma"]] / 5
 
 classify_subcellular_supervised(
-  id = id, species = species, n_clust = n_clust, col_group = col_group, 
-  col_fraction = col_fraction, levels_fraction = levels_fraction,
-  col_subtype = col_subtype, levels_subtype = levels_subtype, 
-  df_ref = df_ref, col_ref = col_ref, 
-  levels_ref_compartments = levels_ref_compartments, 
-  levels_group = levels_pseudo_group, 
+  id = id,
+  species = species,
+  n_clust = n_clust,
+  col_group = col_group,
+  col_fraction = col_fraction,
+  levels_fraction = levels_fraction,
+  col_subtype = col_subtype,
+  levels_subtype = levels_subtype,
+  df_ref = df_ref,
+  col_ref = col_ref,
+  levels_ref_compartments = levels_ref_compartments,
+  levels_group = levels_pseudo_group,
   
   # "both": supervised SVM + unsupervised clustering
-  type_supervision = "both", 
-  ranges = ranges, 
+  type_supervision = "both",
+  # ranges = ranges,
   
-  method_prob_co = "dynamic", threshold = .05, 
+  method_prob_co = "dynamic",
+  threshold = 0.05
 )
 
 ## 4.7 Visualize classification results
 # Separate UMAP panels by pseudo fractions
 plot_prnSubcell_UMAP(
-  species = species, 
-  method_supervision = method_supervision, 
+  species = species,
+  method_supervision = method_supervision,
   key_col = "log10Int",
-  
-  col_group = col_group, levels_group = levels_pseudo_group, 
-  col_subtype = col_subtype, levels_subtype = levels_subtype,
-  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, colors_frac = colors_frac, 
-  col_pred = "sub_location", levels_pred = levels_ref_compartments, 
+  col_group = col_group,
+  levels_group = levels_pseudo_group,
+  col_subtype = col_subtype,
+  levels_subtype = levels_subtype,
+  col_fraction = col_fraction,
+  levels_fraction = levels_ref_compartments,
+  colors_frac = colors_frac,
+  col_pred = "sub_location",
+  levels_pred = levels_ref_compartments,
   
   # Highlight markers
-  highlight_markers = TRUE, 
-  levels_ref_compartments = levels_ref_compartments, colors_ref = colors_ref, 
-  
-  alpha = 1, drop = FALSE, 
-  xmin = -8, xmax = 10, ymin = -12, ymax = 10, 
-  wrap_facets = TRUE, nrow = 2, ncol = 7, 
-  width_sep = 14, height_sep = 4, 
-  use_cache = TRUE, seed = 123, 
-  
-  filename = "sep_markers.png", 
+  highlight_markers = TRUE,
+  levels_ref_compartments = levels_ref_compartments,
+  colors_ref = colors_ref,
+  alpha = 1,
+  drop = FALSE,
+  xmin = -8,
+  xmax = 10,
+  ymin = -12,
+  ymax = 10,
+  wrap_facets = TRUE,
+  nrow = 2,
+  ncol = 7,
+  width_sep = 14,
+  height_sep = 4,
+  use_cache = TRUE,
+  seed = 123,
+  filename = "sep_markers.png"
 )
 
 # Combined UMAP
 plot_prnSubcell_UMAP(
-  species = species, 
-  method_supervision = method_supervision, 
+  species = species,
+  method_supervision = method_supervision,
   key_col = "log10Int",
-  col_group = col_group, levels_group = levels_pseudo_group, 
-  
-  col_subtype = col_subtype, levels_subtype = levels_subtype,
-  col_fraction = col_fraction, levels_fraction = levels_ref_compartments, 
-  colors_frac = colors_frac, 
-  col_pred = "sub_location", levels_pred = levels_ref_compartments, 
-  
-  levels_ref_compartments = levels_ref_compartments, colors_ref = colors_ref, 
-  
-  alpha = 1, drop = TRUE, 
-  xmin = -8, xmax = 10, ymin = -12, ymax = 10, 
-  wrap_facets = TRUE, nrow = 2, ncol = 7, 
-  width_sep = 14, height_sep = 4, 
-  width_combined = 5.5, height_combined = 4, 
-  
-  use_cache = TRUE, seed = 123, 
-  
-  filename = "final.png", 
+  col_group = col_group,
+  levels_group = levels_pseudo_group,
+  col_subtype = col_subtype,
+  levels_subtype = levels_subtype,
+  col_fraction = col_fraction,
+  levels_fraction = levels_ref_compartments,
+  colors_frac = colors_frac,
+  col_pred = "sub_location",
+  levels_pred = levels_ref_compartments,
+  levels_ref_compartments = levels_ref_compartments,
+  colors_ref = colors_ref,
+  alpha = 1,
+  drop = TRUE,
+  xmin = -8,
+  xmax = 10,
+  ymin = -12,
+  ymax = 10,
+  wrap_facets = TRUE,
+  nrow = 2,
+  ncol = 7,
+  width_sep = 14,
+  height_sep = 4,
+  width_combined = 5.5,
+  height_combined = 4,
+  use_cache = TRUE,
+  seed = 123,
+  filename = "final.png"
 )
 }
 }

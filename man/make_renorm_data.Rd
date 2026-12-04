@@ -2,7 +2,7 @@
 % Please edit documentation in R/trends.R
 \name{make_renorm_data}
 \alias{make_renorm_data}
-\title{Re-normalize data locally by group.}
+\title{Re-normalizes Data Locally by Group}
 \usage{
 make_renorm_data(
   df_lgr = NULL,
@@ -14,21 +14,42 @@ make_renorm_data(
 )
 }
 \arguments{
-\item{df_lgr}{A data frame of log2Ratios.}
+\item{df_lgr}{Optional data frame or matrix of `log2R` values.}
 
-\item{df_log2r}{A data frame of log2Ratios with clustering difference made
-for heat map visualization.}
+\item{df_log2r}{Optional data frame or matrix of `log2R` values (for example,
+prepared with clustering differences for heat map visualization).}
 
-\item{df_int}{A data frame of intensities.}
+\item{df_int}{Optional data frame or matrix of intensity values.}
 
-\item{group_renorm_by}{A metadata column key for re-normalization data within
-each groups.}
+\item{group_renorm_by}{Optional single character string naming the column in
+`label_scheme_sub` used to group columns for local renormalization. When
+`NULL` or not found in `label_scheme_sub`, data are returned unchanged
+with `ok_group_renorm = FALSE`.}
 
-\item{group_fct_int}{Used in conjunction with \code{group_renorm_by}; a vector
-for intensity scaling by group.}
+\item{group_fct_int}{Optional named numeric vector of intensity scaling
+factors with length equal to the number of unique groups in
+`label_scheme_sub[[group_renorm_by]]` and names matching those groups.
+If length or group names do not match, a warning is issued and intensity
+scaling is skipped.}
 
-\item{label_scheme_sub}{Metadata.}
+\item{label_scheme_sub}{Data frame containing sample metadata, including the
+column named by `group_renorm_by`.}
+}
+\value{
+A named list containing:
+  \itemize{
+    \item `x1`: Updated `df_lgr` (or `NULL` if `df_lgr` was `NULL`).
+    \item `y1`: Updated `df_int` (multiplied by `group_fct_int` per group only
+      when `ok_group_renorm` is `TRUE` and `group_fct_int` validly matches
+      all unique groups).
+    \item `x2`: Updated `df_log2r` (or `NULL` if `df_log2r` was `NULL`).
+    \item `ok_group_renorm`: Logical scalar indicating whether
+      `group_renorm_by` resolved to a valid column in `label_scheme_sub`.
+  }
 }
 \description{
-Re-normalize data locally by group.
+Centers `log2R` columns (`df_lgr` and `df_log2r`) within each group defined
+by `group_renorm_by` by subtracting row-wise group means, and optionally
+multiplies intensity columns (`df_int`) per group by matched scaling factors
+in `group_fct_int`.
 }

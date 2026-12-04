@@ -2,15 +2,31 @@
 % Please edit documentation in R/trends.R
 \name{update_ls_by_col_order}
 \alias{update_ls_by_col_order}
-\title{Helper: update metadata by column keys of \code{col_group} and
-\code{col_order}.}
+\title{Updates Metadata by Group and Order Columns}
 \usage{
 update_ls_by_col_order(label_scheme_sub, col_group, col_order)
 }
 \arguments{
-\item{label_scheme_sub}{Metadata.}
+\item{label_scheme_sub}{Data frame containing sample metadata, including
+`Sample_ID`, `col_group`, and `col_order`.}
+
+\item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
+Samples corresponding to non-empty entries under \code{col_group} will be
+used for sample grouping in the indicated analysis. At the NULL default, the
+column key \code{Group} will be used. No data annotation by groups will be
+performed if the fields under the indicated group column is empty.}
+
+\item{col_order}{Character string to a column key in \code{expt_smry.xlsx}.
+Numeric values under which will be used for the left-to-right arrangement of
+samples in graphic outputs or top-to-bottom arrangement in text outputs. At
+the NULL default, the column key \code{Order} will be used. If values under
+column \code{Order} are left blank, samples will be ordered by their names.}
+}
+\value{
+Updated `label_scheme_sub` data frame.
 }
 \description{
-Helper: update metadata by column keys of \code{col_group} and
-\code{col_order}.
+Removes rows with missing (`NA`) values in `col_group` or `col_order` from
+`label_scheme_sub`. If all values in `col_order` are `NA`, assigns integer
+orders based on unique `col_group` levels and emits a warning.
 }

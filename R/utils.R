@@ -5290,4 +5290,11 @@ my_toupper <- function(x = "", ch = "@")
 }
 
 
+#' Check if a vector isTRUE
+#' 
+#' @param x A vector
+isTRUE_vec <- function(x) {
+  !is.na(x) & as.logical(x)
+}
+
 

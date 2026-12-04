@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{hremove_contams}
 \alias{hremove_contams}
-\title{Helper remove tethered mitochondrial, ER proteins.}
+\title{Helper to remove tethered mitochondrial and ER proteins.}
 \usage{
 hremove_contams(
   polygons = NULL,
@@ -14,18 +14,23 @@ hremove_contams(
 )
 }
 \arguments{
-\item{polygons}{The vertices of polygons.}
+\item{polygons}{Polygon vertex specification (either a list with \code{x} and
+\code{y} elements or a list of such polygon lists).}
 
-\item{exclude_inside}{Logical; if TRUE, exclude points inside the polygon
-defined by \code{poly_x} and \code{poly_y}. Otherwise, exclude points
-outside of the polygon.}
+\item{exclude_inside}{Logical; if \code{TRUE}, exclude points inside the
+polygon defined by \code{poly_x} and \code{poly_y}. Otherwise, exclude
+points outside of the polygon.}
 
-\item{df}{A data frame.}
+\item{df}{Data frame of protein or subcellular observations.}
 
-\item{col_fraction}{The column key in metadata to subcellular fractions.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{tether_fraction}{The fraction where tetherome will be considered.}
+\item{col_fraction}{Column key in \code{df} for subcellular fractions.}
+
+\item{tether_fraction}{Fraction value where tetherome entries are evaluated.}
 }
 \description{
-Helper remove tethered mitochondrial, ER proteins.
+Filters or annotates contaminant entries within \code{tether_fraction} using
+one or more polygon boundaries and attaches the resulting tether IDs as an
+attribute.
 }

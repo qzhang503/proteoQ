@@ -11,14 +11,22 @@ check_subcell(
 )
 }
 \arguments{
-\item{levels_fraction}{The levels of subcellular fractions, e.g., CP, NP.
-ChA.}
+\item{levels_fraction}{Character or factor vector of subcellular fraction
+levels, e.g., \code{c("CP", "NP", "ChA")}.}
 
-\item{levels_subtype}{The levels of sample subtypes, e.g., Control, Treated.}
+\item{levels_subtype}{Optional character or factor vector of sample subtype
+levels, e.g., \code{c("Control", "Treated")}.}
 
-\item{col_subtype}{The column key in \code{expt_smry.xlsx} that defines
-sample subtype of control, treated etc.}
+\item{col_subtype}{Optional column key in metadata (e.g.,
+\code{expt_smry.xlsx}) defining sample subtypes such as control and
+treated groups.}
+}
+\value{
+\code{TRUE}, invisibly, if all checks pass.
 }
 \description{
-Check the parameters for subcellular analysis.
+Validates that subcellular fraction levels are supplied with more than one
+level, guards against un-unquoted symbol strings passed in tidy-eval
+contexts, and ensures \code{col_subtype} is present when
+\code{levels_subtype} is specified.
 }

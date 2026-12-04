@@ -400,7 +400,9 @@ plotHM <- function(df, id, col_select, col_order, col_benchmark,
   df_int <- df_int[, plot_sids, drop = FALSE]
   
   # Brighten contrasts in relative to missing values
-  if (FALSE) {
+  high_contrast <- dots[["high_contrast"]]
+  dots[["high_contrast"]] <- NULL
+  if (isTRUE(high_contrast)) {
     df_log2r_x <- local({
       nas_int <- is.na(df_int)
       df_int[nas_int] <- min(df_int, na.rm = TRUE) / 5

@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{plot_umap}
 \alias{plot_umap}
-\title{Helper of plotting UMAP results.}
+\title{Helper for plotting UMAP results.}
 \usage{
 plot_umap(
   df,
@@ -38,51 +38,82 @@ plot_umap(
 )
 }
 \arguments{
-\item{df}{A data frame combining UMAP, marker and trend results.}
+\item{df}{Data frame combining UMAP coordinates, marker annotations, and
+classification/trend results.}
 
-\item{polygons}{The vertices of polygons.}
+\item{polygons}{Optional list of polygon vertices defining regions in UMAP
+space.}
 
-\item{highlight_markers}{Logical; highlight marker proteins or not.}
+\item{draw_polygon}{Logical vector or list indicating whether to draw
+polygons per subtype.}
 
-\item{id}{An identifier.}
+\item{highlight_markers}{Logical; whether to highlight marker proteins.}
 
-\item{col_pred}{The prediction column.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{col_fraction}{The column key in metadata to subcellular fractions.}
+\item{col_pred}{Column key encoding predicted subcellular locations.}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
+\item{levels_pred}{Character vector specifying the factor levels of
+predictions.}
 
-\item{exclude_inside}{Logical; if TRUE, exclude points inside the polygon
-defined by \code{poly_x} and \code{poly_y}. Otherwise, exclude points
-outside of the polygon.}
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 
-\item{col_subtype}{Column key of sample types.}
+\item{levels_fraction}{Factor levels of subcellular fractions or
+compartments.}
 
-\item{levels_subtype}{The levels of sub_type.}
+\item{colors_frac}{Named color vector mapping subcellular fractions to
+colors.}
 
-\item{levels_ref_compartments}{The factor levels of subcellular
-compartments. Set \code{levels_ref_compartments = NULL} for automatic
-determination.}
+\item{exclude_inside}{Logical; if \code{TRUE}, exclude points inside the
+polygon; otherwise exclude points outside the polygon.}
 
-\item{filepath}{A file path of inputs and outputs. Automatically determined
-at \code{NULL}.}
+\item{col_subtype}{Column key of sample subtypes.}
 
-\item{fn_prefix}{A file name prefix.}
+\item{levels_subtype}{Factor levels of sample subtypes.}
 
-\item{fn_suffix}{A file name suffix.}
+\item{col_ref}{Column key in \code{df_ref} encoding compartment classes; one
+of \code{"location"} or \code{"location_slim3"}.}
 
-\item{alpha}{The levels of transparency for uses in ggplot2.}
+\item{levels_ref_compartments}{Factor levels of subcellular compartments.
+Set \code{levels_ref_compartments = NULL} for automatic determination.}
 
-\item{width_combined}{The width of a combined plot.}
+\item{colors_ref}{Named color vector mapping reference compartments to colors.}
 
-\item{height_combined}{The height of a combined plot.}
+\item{filepath}{File path for inputs and outputs. Automatically determined
+from \code{dat_dir} when \code{NULL}.}
 
-\item{width_sep}{The width of a plot separated by compartments.}
+\item{fn_prefix}{Output filename prefix.}
 
-\item{height_sep}{The height of a plot separated by compartments.}
+\item{fn_suffix}{Output filename suffix (e.g., \code{"png"}).}
 
-\item{...}{Additional parameters for plot controls.}
+\item{alpha}{Numeric transparency level in \code{[0, 1]} passed to
+\code{ggplot2}.}
+
+\item{drop}{Logical; whether to drop unused factor levels in scales or
+facets.}
+
+\item{break_width}{Numeric axis break interval.}
+
+\item{hide_grids}{Logical; whether to hide plot grid lines.}
+
+\item{wrap_facet}{Logical; whether to wrap panels into facets.}
+
+\item{wrap_facets_by}{Column name used to facet plots when
+\code{wrap_facets = TRUE}.}
+
+\item{width_combined}{Width of the combined plot.}
+
+\item{height_combined}{Height of the combined plot.}
+
+\item{width_sep}{Width of plots separated by compartments/facets.}
+
+\item{height_sep}{Height of plots separated by compartments/facets.}
+
+\item{...}{Additional parameters for plot controls (e.g., \code{ncol},
+\code{nrow}, \code{size}, \code{width}, \code{height}, \code{dpi},
+\code{xmin}, \code{xmax}, \code{ymin}, \code{ymax}, \code{col_group},
+\code{dat_dir}).}
 }
 \description{
-Helper of plotting UMAP results.
+Helper for plotting UMAP results.
 }

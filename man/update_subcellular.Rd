@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{update_subcellular}
 \alias{update_subcellular}
-\title{Update protein tables of \code{Protein.txt} etc. by subcellular locations.}
+\title{Update protein tables such as \code{Protein.txt} by subcellular locations.}
 \usage{
 update_subcellular(
   id = "gene",
@@ -14,17 +14,18 @@ update_subcellular(
 )
 }
 \arguments{
-\item{id}{Protein identifier.}
+\item{id}{Protein identifier column name (e.g., \code{"gene"}).}
 
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{filepath}{The filepath to trend data.}
+\item{filepath}{File path to trend data. Defaults to
+\code{file.path(dat_dir, "Protein", "trend")}.}
 
-\item{scale_log2r}{Not used. Logical; scale log2Ratio values or not.}
+\item{scale_log2r}{Not used. Logical; whether to scale log2-ratio values.}
 
-\item{impute_na}{Not used. Loigcal; impute missing values or not.}
+\item{impute_na}{Not used. Logical; whether to impute missing values.}
 
-\item{...}{Additional parameters.}
+\item{...}{Additional parameters captured via \code{rlang::enexprs(...)}.}
 }
 \description{
 Not used.

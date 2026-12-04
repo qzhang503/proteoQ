@@ -7,12 +7,19 @@
 in_polygon(px, py, poly_x, poly_y)
 }
 \arguments{
-\item{px}{Coordinates of X.}
+\item{px}{Numeric vector of X coordinates for query points.}
 
-\item{py}{Coordiantes of Y.}
+\item{py}{Numeric vector of Y coordinates for query points.}
 
-\item{poly_x}{The vertices of Y coordinates of a polygon.}
+\item{poly_x}{Numeric vector of X coordinates defining the polygon vertices.}
+
+\item{poly_y}{Numeric vector of Y coordinates defining the polygon vertices.}
+}
+\value{
+Logical vector of the same length as \code{px} indicating whether each
+  point lies inside the polygon.
 }
 \description{
-Find points inside a polygon.
+Tests whether 2D points fall inside a closed polygon using the ray-casting
+(even-odd) algorithm.
 }

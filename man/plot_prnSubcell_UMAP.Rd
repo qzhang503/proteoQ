@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{plot_prnSubcell_UMAP}
 \alias{plot_prnSubcell_UMAP}
-\title{Plot UMAP of sub-cellular scores.}
+\title{Plot UMAP of sub-cellular scores or purity.}
 \usage{
 plot_prnSubcell_UMAP(
   df_umap = NULL,
@@ -51,106 +51,134 @@ plot_prnSubcell_UMAP(
 )
 }
 \arguments{
-\item{df_umap}{A matrix UMAP coordinates. Automatically determined at
+\item{df_umap}{A matrix or data frame of UMAP coordinates. Automatically
+determined when \code{NULL}.}
+
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
+
+\item{species}{Character string specifying the species (e.g., \code{"human"},
+\code{"mouse"}, or \code{"rat"}).}
+
+\item{df_ref}{Optional data frame of reference subcellular markers.
+Automatically determined when \code{NULL}.}
+
+\item{col_ref}{Column key in \code{df_ref} encoding compartment classes; one
+of \code{"location"} or \code{"location_slim3"}.}
+
+\item{highlight_markers}{Logical; whether to highlight marker proteins.}
+
+\item{levels_ref_compartments}{Factor levels of reference subcellular
+compartments used when \code{highlight_markers = TRUE}.}
+
+\item{colors_ref}{Named color vector mapping reference compartments to colors.}
+
+\item{exclude_chess_np_mito}{Logical; whether to exclude mitochondrial
+proteins found in the \code{NP} fraction in ChESS data.}
+
+\item{n_clust}{Integer vector giving the range of cluster numbers to evaluate.
+Defaults to \code{16:36}.}
+
+\item{key_col}{Character string specifying the column key whose values are
+used for UMAP; one of \code{"log2FC"} or \code{"log10Int"}.}
+
+\item{method_supervision}{Learning mode: \code{"unsupervised"} or
+  \code{"supervised"}.
+
+  Under \code{"unsupervised"}, experimental fractions must match biological
+  compartments (e.g., \code{CP}, \code{NP}, and \code{ChA}).
+
+  Under \code{"supervised"}, experimental fractions (e.g., \code{F1},
+  \code{F2}) typically differ from biological compartments (e.g.,
+  \code{Centrosome}, \code{ER}). However, a \code{"supervised"} workflow can
+  still be applied when experimental fractions coincide with biological
+  compartments.
+
+  This setting determines which secondary input file \code{df2} (such as
+  \code{"Protein_Trend_Z_nclust16.txt"} or
+  \code{"Protein_svmProb_Z_nclust16.tsv"}) is used and which column key
+  within it encodes subcellular locations for color aesthetics.
+
+  Because users may exclude certain levels from UMAP visualization, a simple
+  set-difference check may be insufficient; this is left to the user's
+  discretion.}
+
+\item{type_supervision}{Supervision type used when
+\code{method_supervision = "supervised"} (\code{"both"} or \code{"sole"}),
+used to automatically determine the column key encoding subcellular
+locations when needed.}
+
+\item{col_pred}{Column key encoding predicted subcellular locations.}
+
+\item{levels_pred}{Character vector specifying the factor levels of
+predictions.}
+
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
+
+\item{levels_fraction}{Factor levels of subcellular fractions or
+compartments.}
+
+\item{colors_frac}{Named color vector mapping subcellular fractions to
+colors.}
+
+\item{col_subtype}{Column key in metadata for sample subtypes.}
+
+\item{levels_subtype}{Factor levels of sample subtypes or treatment
+conditions.}
+
+\item{col_group}{Column key in metadata linked to sample groups.}
+
+\item{levels_group}{Factor levels of data groups.}
+
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
+
+\item{label_scheme}{Sample metadata generated from
+\code{\link{load_expts}}.}
+
+\item{df2}{Optional secondary input filename of classification results/
+probabilities; determined automatically from \code{method_supervision} when
 \code{NULL}.}
 
-\item{id}{An identifier.}
+\item{filepath}{File path for inputs and outputs. Automatically determined
+from \code{dat_dir} when \code{NULL}.}
 
-\item{species}{The species.}
+\item{filename}{Output filename.}
 
-\item{df_ref}{A data frame of reference markers. Automatically determined at
-\code{NULL}.}
+\item{polygons}{Optional list of polygon vertices defining regions in UMAP
+space.}
 
-\item{highlight_markers}{Logical; highlight marker proteins or not.}
+\item{exclude_inside}{Logical; if \code{TRUE}, exclude points inside the
+polygon; otherwise exclude points outside the polygon.}
 
-\item{levels_ref_compartments}{For uses at \code{highlight_markers = TRUE}.
-The factor levels of subcellular compartments for uses in marker
-visualization.}
+\item{overwrite_umap_res}{Logical; whether to overwrite UMAP result files.}
 
-\item{exclude_chess_np_mito}{Logical; exclude mitochondrial proteins that
-were found in an NP fraction in ChESS.}
+\item{wrap_facets}{Logical; whether to wrap panels into facets.}
 
-\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
-\code{n_clust = 16:36} is used.}
+\item{wrap_facets_by}{Column name used to facet plots when
+\code{wrap_facets = TRUE}.}
 
-\item{key_col}{The key column where the values being used for UMAP.}
+\item{alpha}{Numeric transparency level in \code{[0, 1]} passed to
+\code{ggplot2}.}
 
-\item{method_supervision}{The method of learning at either \code{supervised}
-  or \code{unsupervised}.
+\item{break_width}{Numeric axis break interval.}
 
-  At \code{unsupervised}, experimental fractions must match biological
-  compartments, e.g., CP, NP and ChA.
+\item{hide_grids}{Logical; whether to hide plot grid lines.}
 
-  At \code{supervised}, experimental fractions (e.g. F1, F2, etc.) are
-  typically different from biological compartments (e.g. Centrosome, ER,
-  etc.).
+\item{drop}{Logical; whether to drop unused factor levels in scales or
+facets.}
 
-  Nevertheless, a \code{supervised} method can still be applied where
-  experimental fractions coincide biological compartments.
+\item{width_combined}{Width of the combined plot.}
 
-  The information will be used to decide which secondary file, df2 (e.g., a
-  "Protein_Trend_Z_nclust16.txt" or "Protein_svmProb_Z_nclust16.tsv"), to
-  used and the column key therein encoding sub-cellular locations for color
-  aesthetics.
+\item{height_combined}{Height of the combined plot.}
 
-  It is possible that users may exclude some levels from UMAP visualization
-  and thus a simple set difference assessment may not be adequate. For now,
-  the developer leave this argument for users own discretion.}
+\item{width_sep}{Width of plots separated by compartments/facets.}
 
-\item{type_supervision}{The type of supervision for uses at
-\code{method_supervision = "supervised"}. The setting will be use to
-determine automatically the column key that encodes subcellular locations.}
+\item{height_sep}{Height of plots separated by compartments/facets.}
 
-\item{col_pred}{The prediction column.}
+\item{use_cache}{Logical; whether to use cached UMAP results when available.}
 
-\item{col_fraction}{The column key in metadata to subcellular fractions.}
+\item{seed}{Integer random seed for UMAP.}
 
-\item{levels_fraction}{The levels of subcellular compartments.}
-
-\item{col_subtype}{Column key of sample types.}
-
-\item{levels_subtype}{The levels of sample subtypes or treatment conditions.}
-
-\item{col_group}{The column key in metadata linked to the information of
-sample groups.}
-
-\item{levels_group}{The levels of data group.}
-
-\item{dat_dir}{The current working directory.}
-
-\item{label_scheme}{The metadata generated from \link{load_expts}.}
-
-\item{df2}{Not used. The names of secondary input files; can be determined
-from \code{method_supervision}.}
-
-\item{filepath}{A file path of inputs and outputs. Automatically determined
-at \code{NULL}.}
-
-\item{filename}{An output filename.}
-
-\item{polygons}{The vertices of polygons.}
-
-\item{exclude_inside}{Logical; if TRUE, exclude points inside the polygon
-defined by \code{poly_x} and \code{poly_y}. Otherwise, exclude points
-outside of the polygon.}
-
-\item{overwrite_umap_res}{Logical; rewrite UMAP result files or not.}
-
-\item{wrap_facets}{Wrap facets or not.}
-
-\item{alpha}{The levels of transparency for uses in ggplot2.}
-
-\item{width_combined}{The width of a combined plot.}
-
-\item{height_combined}{The height of a combined plot.}
-
-\item{width_sep}{The width of a plot separated by compartments.}
-
-\item{height_sep}{The height of a plot separated by compartments.}
-
-\item{use_cache}{Logical; when available, use cached results or not.}
-
-\item{seed}{A seed for umap.}
+\item{...}{Additional arguments passed downstream.}
 }
 \description{
 Inputs are expression data of normalized intensities.

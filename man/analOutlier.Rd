@@ -42,7 +42,8 @@ require the fields of significance p-values, the \code{df} will be one of
 \code{c("Peptide_pVal.txt", "Peptide_impNA_pVal.txt", "Protein_pVal.txt",
 "protein_impNA_pVal.txt")}.}
 
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Character scalar. Path to the data directory. If `NULL`,
+defaults to [get_gl_dat_dir()].}
 
 \item{group_pep_by}{A character string specifying the method in peptide
 grouping. At the \code{prot_acc} default, descriptive statistics will be
@@ -69,15 +70,14 @@ samples in graphic outputs or top-to-bottom arrangement in text outputs. At
 the NULL default, the column key \code{Order} will be used. If values under
 column \code{Order} are left blank, samples will be ordered by their names.}
 
-\item{p_outlier}{Type-I error in outlier assessment. Set p = 1.0 to skip
-outlier removals.}
+\item{p_outlier}{Numeric scalar specifying the Type-I error threshold for
+outlier assessment. Set to `1.0` to skip outlier removal. Default is `0.05`.}
 
 \item{min_n_per_group}{The minimum number of data points per group for
 consideration of outlier assessment.}
 
-\item{impute_group_na}{Logical; if TRUE, impute (intensity) values that are
-exclusively NA under a sample group. The sample grouping is defined under
-\code{label_scheme}.}
+\item{impute_group_na}{Logical; if `TRUE`, impute intensity values that are
+exclusively `NA` within a sample group defined in `label_scheme`.}
 
 \item{scale_log2r}{Logical; if TRUE, adjusts \code{log2FC} to the same scale
 of standard deviation across all samples. The default is TRUE. At
@@ -87,27 +87,24 @@ be used.}
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}
 
-\item{impute_na}{Logical; if TRUE, data with the imputation of missing values
-will be used. The default is FALSE.}
+\item{impute_na}{Logical. If `TRUE`, uses data with imputed missing values.
+Default is `FALSE`.}
 
-\item{filepath}{Use system default.}
+\item{filepath}{Character scalar specifying the output directory path. If
+`NULL`, defaults to `file.path(dat_dir, "Protein", "Trend")`.}
 
 \item{filename}{A representative file name to outputs. By default, it will be
 determined automatically by the name of the current call.}
 
-\item{...}{\code{filter_}: Variable argument statements for the row
-filtration against data in a primary file linked to \code{df}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-\code{arrange_}: Variable argument statements for the row ordering against
-data in a primary file linked to \code{df}. See also \code{\link{prnHM}}
-for the format of \code{arrange_} statements. \cr \cr Additional arguments
-for \link[e1071]{cmeans}, \link[stats]{kmeans}, \link[cluster]{clara},
-\link[cluster]{pam}. Note that \code{centers} in \link[e1071]{cmeans} or
-\link[stats]{kmeans} is replaced with \code{n_clust}. The same applies to
-\code{k} in \link[cluster]{clara} or \link[cluster]{pam}. \cr With
-\link[e1071]{cmeans}, \code{m} is according to Schwaemmle and Jensen if not
-provided; \cr \code{x} is disabled with input data being determined
-automatically.}
+\item{...}{Additional arguments:
+- `filter_`: Row-filtering expressions against the linked primary table; see
+  [normPSM()].
+- `arrange_`: Row-ordering expressions against the linked primary table; see
+  [prnHM()].
+- Algorithm-specific arguments forwarded to [e1071::cmeans()],
+  [stats::kmeans()], [cluster::clara()], or [cluster::pam()]. For
+  [e1071::cmeans()], `m` follows Schwaemmle and Jensen when omitted, and
+  `x` is determined automatically.}
 }
 \description{
 Outlier analysis of peptide data.

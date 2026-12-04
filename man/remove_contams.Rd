@@ -15,11 +15,13 @@ remove_contams(
 \arguments{
 \item{poly_x}{The vertices of Y coordinates of a polygon.}
 
-\item{exclude_inside}{Logical; if TRUE, exclude points inside the polygon
-defined by \code{poly_x} and \code{poly_y}. Otherwise, exclude points
-outside of the polygon.}
+\item{exclude_inside}{Logical; if \code{TRUE}, exclude points inside the
+polygon defined by \code{poly_x} and \code{poly_y}. Otherwise, exclude
+points outside of the polygon.}
 
 \item{df}{A data frame.}
+
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
 \item{An}{identifiers.}
 }

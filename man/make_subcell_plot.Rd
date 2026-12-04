@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{make_subcell_plot}
 \alias{make_subcell_plot}
-\title{Helper of making plots of subcellular scores.}
+\title{Helper for making plots of subcellular scores.}
 \usage{
 make_subcell_plot(
   df_med,
@@ -23,34 +23,40 @@ make_subcell_plot(
 )
 }
 \arguments{
-\item{df_med}{A data frame of median summarization.}
+\item{df_med}{Data frame of median-summarized subcellular statistics.}
 
-\item{col_cluster}{The column key of \code{cluster}.}
+\item{n_clust}{Total number of clusters in the trend analysis.}
 
-\item{col_x}{The column key of X-axis.}
+\item{col_cluster}{Column key for \code{cluster}.}
 
-\item{col_y}{The column key of Y-axis.}
+\item{col_x}{Column key for the X-axis.}
 
-\item{levels_group}{The levels of groups.}
+\item{col_y}{Column key for the Y-axis.}
 
-\item{col_fraction}{The column key of subcellular fractions.}
+\item{levels_group}{Factor or character levels of sample groups.}
 
-\item{levels_fraction}{The levels of fractions.}
+\item{col_fraction}{Column key for subcellular fractions.}
 
-\item{color_fractions}{The color scheme of fractions.}
+\item{levels_fraction}{Factor or character levels of fractions.}
 
-\item{panel_ids}{The subset of panel_ids for visualization.}
+\item{color_fractions}{Named color vector mapping subcellular fractions to
+fill colors.}
 
-\item{cl_id}{A cluster ID.}
+\item{panel_ids}{Optional subset of cluster IDs to include as panels.}
 
-\item{filepath}{An output filepath.}
+\item{cl_id}{Cluster ID associated with the plot.}
 
-\item{out_nm}{An output filename.}
+\item{filepath}{Output directory path.}
 
-\item{theme}{The theme of plot.}
+\item{out_nm}{Output filename.}
 
-\item{...}{Additional parameters for aesthetics.}
+\item{theme}{Optional \code{ggplot2} theme object; defaults to an internal
+trend theme.}
+
+\item{...}{Additional parameters for aesthetics, layout dimensions, or
+\code{ggplot2::ggsave()}.}
 }
 \description{
-Helper of making plots of subcellular scores.
+Builds and saves faceted bar plots of summarized subcellular localization
+scores across clusters, groups, and subcellular fractions.
 }

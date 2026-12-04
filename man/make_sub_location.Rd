@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{make_sub_location}
 \alias{make_sub_location}
-\title{Helper making the column \code{sub_location} in trend results.}
+\title{Helper for creating the \code{sub_location} column in trend results.}
 \usage{
 make_sub_location(
   df2,
@@ -20,38 +20,41 @@ make_sub_location(
 )
 }
 \arguments{
-\item{df2}{File names of trend results.}
+\item{df2}{Character vector of trend result file names.}
 
-\item{res_score_co}{Score cut-offs of classes (with leading fractions).}
+\item{res_score_co}{Data frame of score cut-offs by class (with leading
+fractions).}
 
-\item{type_supervision}{For uses with supervised learning: \code{sole},
-supervised learning only; \code{both}, both supervised and unsupervised
-learning.}
+\item{type_supervision}{Supervision mode for use with supervised learning:
+\code{"sole"} for supervised learning only; \code{"both"} for both
+supervised and unsupervised learning.}
 
-\item{id}{An identifier.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Working data directory.}
 
-\item{filepath}{The file path to trend results.}
+\item{filepath}{File path to trend results.}
 
-\item{data_type}{The type of data, either Trend or svmProb.}
+\item{data_type}{Type of data, either \code{"Trend"} or \code{"svmProb"}.}
 
-\item{col_fraction}{The column key to sample fractions.}
+\item{col_fraction}{Column key in metadata for sample fractions.}
 
-\item{col_subtype}{The column key to sample sub-types.}
+\item{col_subtype}{Column key in metadata for sample subtypes.}
 
-\item{threshold}{Threshold of the left tail of the higher probability
-profile in two-logit mixtures at \code{method_prob_co = dynamic} and \code{type_supervision =
-both} in supervised learning.}
+\item{threshold}{Threshold of the left tail of the higher probability profile
+in two-logit mixtures at \code{method_prob_co = "dynamic"} and
+\code{type_supervision = "both"} in supervised learning.}
 
-\item{min_prob_co}{A default probability cut-off between high and low probability
-profiles for uses at \code{method_prob_co = static} and \code{type_supervision =
-both} in supervised learning.}
+\item{min_prob_co}{Default probability cut-off between high and low
+probability profiles for use at \code{method_prob_co = "static"} and
+\code{type_supervision = "both"} in supervised learning.}
 
-\item{method_prob_co}{A method to determine \code{min_prob_co} in supervised
-learning. At \code{static}, \code{min_prob_co} will be used. At \code{dynmaic},
-\code{min_prob_co} will be obtained dynamically from data.}
+\item{method_prob_co}{Method to determine \code{min_prob_co} in supervised
+learning. With \code{"static"}, \code{min_prob_co} is used directly; with
+\code{"dynamic"}, \code{min_prob_co} is obtained dynamically from data.}
 }
 \description{
-Based on \code{score_co}.
+Assigns subcellular \code{sub_location} labels based on compartment score
+cut-offs (\code{score_co}), optional supervised predictions, intensity
+thresholding, and purity filtering.
 }

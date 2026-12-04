@@ -39,10 +39,8 @@ require the fields of significance p-values, the \code{df} will be one of
 
 \item{contrast_groups}{The contrast groups defined under a formula at \code{fml_nm}.}
 
-\item{theme}{A
-\href{https://ggplot2.tidyverse.org/reference/ggtheme.html}{ggplot2} theme,
-i.e., theme_bw(), or a custom theme. At the NULL default, a system theme
-will be applied.}
+\item{theme}{Optional ggplot2 theme object applied to plots. Default is
+`NULL`.}
 
 \item{fml_nm}{A character string; the name of \code{fml}.}
 
@@ -56,24 +54,25 @@ extension is \code{.txt}. For image files, they are typically saved via
 \code{\link[ggplot2]{ggsave}} or \code{\link[pheatmap]{pheatmap}} where the
 image type will be determined by the extension of the file name.}
 
-\item{adjP}{Logical; if TRUE, use Benjamini-Hochberg pVals in volcano plots.
-The default is FALSE.}
+\item{adjP}{Logical; if `TRUE`, use adjusted p-values (Benjamini-Hochberg)
+on the y-axis instead of raw p-values. Default is `FALSE`.}
 
-\item{topn_labels}{A non-negative integer; the top-n species for labeling in a
-plot. At \code{topn_labels = 0}, no labels of proteins/peptides will be
-shown. The default is to label the top-20 species with the lowest p-values.}
+\item{topn_labels}{Non-negative integer specifying how many top species with
+the lowest p-values are labeled in each plot. At `topn_labels = 0`, no
+feature labels are shown. Default is `20`.}
 
-\item{add_id_table}{Logical; add ID tables to the visualization or not.}
+\item{add_id_table}{Logical; whether to append identifier tables to the
+visualization output. Default is `TRUE`.}
 
-\item{highlights}{A list of entries for highlighting. See also \code{filter_}
-varargs for the format.}
+\item{highlights}{Optional list or specification of entries to highlight.
+See also `filter_` expressions in `...`. Default is `NULL`.}
 
-\item{grids}{An integer or integer vector for subset visualization of
-contrasts within a group. For example with a group of three contrasts,
-\code{grids = 2:3} will hide the first grid from displaying. At the NULL
-default, all available grids will be shown.}
+\item{grids}{Integer or integer vector selecting subset panels (grids) of
+contrasts within a group (for example, `grids = 2:3` skips the first
+grid). When `NULL`, all available grids are shown.}
 
-\item{is_subcellular}{Logical; does data contain subcellular specificity.}
+\item{is_subcellular}{Logical; whether volcano plots use subcellular
+annotation mode. Default is `FALSE`.}
 
 \item{scale_log2r}{Logical; if TRUE, adjusts \code{log2FC} to the same scale
 of standard deviation across all samples. The default is TRUE. At
@@ -83,18 +82,10 @@ be used.}
 \item{impute_na}{Logical; if TRUE, data with the imputation of missing values
 will be used. The default is FALSE.}
 
-\item{...}{\code{filter_}: Variable argument statements for the row filtration
-against data in a primary file linked to \code{df}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-Additional parameters for plotting: \cr \code{xco}, the cut-off lines of
-fold changes at position \code{x}; the default is at \eqn{-1.2} and
-\eqn{+1.2}. \cr \code{yco}, the cut-off line of \code{pVal} at position
-\code{y}; the default is \eqn{0.05}. \cr \code{width}, the width of plot;
-\cr \code{height}, the height of plot. \cr \code{nrow}, the number of rows
-in a plot. \cr \code{xmin}, the minimum \code{x}. \cr \code{xmax}, the
-maximum \code{x}. \cr \code{ymin}, the minimum \code{y}. \cr \code{ymax},
-the maximum \code{y}. \cr \code{x_label}, the label on \code{x}. \cr
-\code{y_label}, the label on \code{y}.}
+\item{...}{`filter_` expressions for row subsetting (see [normPSM()]) and
+optional plotting arguments: `xco` (fold-change cutoffs; default `-1.2`
+and `1.2`), `yco` (p-value cutoff; default `0.05`), `width`, `height`,
+`nrow`, `xmin`, `xmax`, `ymin`, `ymax`, `x_label`, and `y_label`.}
 }
 \description{
 Volcano plots for all proteins or peptides in a data set

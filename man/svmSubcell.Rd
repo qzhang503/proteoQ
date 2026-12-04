@@ -30,45 +30,61 @@ svmSubcell(
 )
 }
 \arguments{
-\item{species}{Species in one of human, mouse and rat.}
+\item{species}{Species name; one of \code{"human"}, \code{"mouse"}, or
+\code{"rat"}.}
 
-\item{id}{Identifier.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{filepath}{The filepath of inputs and outputs.}
+\item{filepath}{File path for inputs and outputs. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 
-\item{df_ref}{A data frame of reference markers.}
+\item{label_scheme_sub}{Metadata data frame describing sample groups,
+fractions, and subtypes. Defaults to \code{load_ls_group(dat_dir)}.}
 
-\item{col_ref}{The column key in \code{df_ref} for training labels.}
+\item{df_ref}{Data frame of reference subcellular markers.}
 
-\item{n_clust}{A range of numbers of clusters. At the NULL default, the range
-\code{n_clust = 16:36} is used.}
+\item{col_ref}{Column key in \code{df_ref} for training labels.}
 
-\item{col_subtype}{Only applicable to subcellular data analysis for assessing
-sub-group fraction purity etc. Character string to a column key in
-\code{expt_smry.xlsx} indicating sample subtypes linked to subcellular
-fractions. This is needed, e.g., when each subcellular fraction contain
-multiple subtypes of control, treated etc. and purity will be asssessed
-independently.}
+\item{n_clust}{Range or vector of cluster numbers to evaluate.}
 
-\item{u_subtypes}{The unique levels of sample types. A NULL value indicates
-only one subtype.}
+\item{col_group}{Column key in metadata linked to sample groups.}
 
-\item{levels_fraction}{The levels of subcellular fractions.}
+\item{levels_group}{Factor or character levels of sample groups.}
 
-\item{type_supervision}{The type of supervised learning.}
+\item{col_subtype}{Character scalar naming a column in `expt_smry.xlsx`
+indicating sample subtypes within subcellular fractions when purity is
+assessed independently per subtype.}
 
-\item{ranges}{for \code{cost} and \code{gamma} for grid searching with
-\code{radial} kernel.}
+\item{levels_subtype}{Factor or character levels of sample subtypes.}
 
-\item{adjust_weights}{Logical; adjust class weights by Bayesian's priors
-or not.}
+\item{u_subtypes}{Unique levels of sample types. A \code{NULL} value
+indicates a single subtype.}
 
-\item{use_cache}{Logical; use cache or not.}
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 
-\item{seed}{A seed for SVM.}
+\item{levels_fraction}{Factor or character levels of subcellular fractions.}
+
+\item{levels_ref_compartments}{Factor or character levels of reference
+subcellular compartments.}
+
+\item{type_supervision}{Supervision mode (\code{"both"} or \code{"sole"}).}
+
+\item{ranges}{Named list of parameter grids for \code{cost} and \code{gamma}
+used during grid search with a \code{radial} kernel.}
+
+\item{adjust_weights}{Logical; whether to adjust class weights by Bayesian
+priors.}
+
+\item{use_cache}{Logical; whether to reuse cached SVM results.}
+
+\item{seed}{Random seed for reproducible SVM training.}
+
+\item{...}{Additional arguments passed downstream.}
 }
 \description{
-SVM classification of subcellular locations.
+Prepares expression and reference marker data, fits support vector machine
+(SVM) models per sample subtype, and returns predicted subcellular
+probabilities alongside prepared inputs.
 }

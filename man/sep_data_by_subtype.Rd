@@ -2,7 +2,7 @@
 % Please edit documentation in R/subcellular.R
 \name{sep_data_by_subtype}
 \alias{sep_data_by_subtype}
-\title{Helper of separating data by sub-types.}
+\title{Helper for separating expression data by sample subtype.}
 \usage{
 sep_data_by_subtype(
   file = NULL,
@@ -18,24 +18,28 @@ sep_data_by_subtype(
 )
 }
 \arguments{
-\item{df}{A data frame of expression data.}
+\item{file}{Optional filename of expression data located inside
+\code{filepath}, read when \code{df} is \code{NULL}.}
 
-\item{id}{An identifier.}
+\item{df}{Optional data frame of expression data.}
 
-\item{filepath}{A file path of inputs and outputs. Automatically determined
-at \code{NULL}.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{col_group}{The column key in metadata linked to the information of
-sample groups.}
+\item{filepath}{File path for inputs and outputs. Automatically determined
+from \code{dat_dir} when \code{NULL}.}
 
-\item{col_fraction}{The column key in metadata to subcellular fractions.}
+\item{col_group}{Column key in metadata linked to sample groups.}
 
-\item{col_subtype}{Column key of sample types.}
+\item{col_fraction}{Column key in metadata for subcellular fractions.}
 
-\item{levels_subtype}{The levels of sample subtypes or treatment conditions.}
+\item{col_subtype}{Column key in metadata for sample subtypes.}
 
-\item{scale}{Logical; scale data or not.}
+\item{levels_subtype}{Factor levels of sample subtypes or treatment
+conditions.}
+
+\item{scale}{Logical; whether to row-normalize expression values by their row
+sums.}
 }
 \description{
-Helper of separating data by sub-types.
+Helper for separating expression data by sample subtype.
 }

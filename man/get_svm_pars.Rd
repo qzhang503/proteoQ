@@ -12,15 +12,23 @@ get_svm_pars(
 )
 }
 \arguments{
-\item{dat_dir}{The current working directory.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{filepath}{A filepath the SVM resutls.}
+\item{filepath}{File path to the SVM results directory. Defaults to
+\code{file.path(dat_dir, "Protein", "Trend")}.}
 
-\item{ranges}{for \code{cost} and \code{gamma} for grid searching with
-\code{radial} kernel.}
+\item{ranges}{Named list of parameter grids for \code{cost} and \code{gamma}
+used during grid search with a \code{radial} kernel.}
 
-\item{shrink_gamma_by}{Not used. A numeric for shrinking gamma in SVM.}
+\item{shrink_gamma_by}{Not used. Numeric factor for shrinking \code{gamma}
+in SVM.}
+}
+\value{
+A list with elements \code{cost} and \code{gamma} from the best
+  tuned model, or \code{ranges} when \code{tuned_svmp.rds} is missing.
 }
 \description{
-Find the optimized SVM parameters.
+Reads a saved \code{e1071::tune} result (\code{tuned_svmp.rds}) and
+extracts the best \code{cost} and \code{gamma} parameters, falling back to
+\code{ranges} if the cached file is not found.
 }

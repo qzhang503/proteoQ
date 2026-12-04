@@ -22,34 +22,46 @@ train_loc_svm(
 )
 }
 \arguments{
-\item{df_expr}{A matrix of expression data, typically normalized intensities
-that summed to one across fractions for each protein.}
+\item{df_expr}{Matrix or data frame of expression data, typically normalized
+intensities summed to one across fractions for each protein.}
 
-\item{sub_type}{A label of data subtype, e.g., "Control".}
+\item{sub_type}{Label of data subtype, e.g., \code{"Control"}.}
 
-\item{df_ref}{A reference data frame.}
+\item{df_ref}{Reference data frame of labeled markers.}
 
-\item{id}{An identifier.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{col_y}{The column key in \code{df_ref} for training labels.}
+\item{col_y}{Column key in \code{df_ref} for training labels.}
 
-\item{type_supervision}{The type of supervised learning.}
+\item{type_supervision}{Supervision mode (\code{"both"} or \code{"sole"}).}
 
-\item{col_fraction}{The identifier of subcellular compartment.}
+\item{col_subtype}{Column key in metadata for sample subtypes.}
 
-\item{ranges}{for \code{cost} and \code{gamma} for grid searching with
-\code{radial} kernel.}
+\item{col_fraction}{Column name used for subcellular compartments when
+pivoting probabilities and localization scores to long format.}
 
-\item{adjust_weights}{Logical; adjust class weights by Bayesian's priors
-or not.}
+\item{filepath}{File path for reading and saving tuned SVM cache files.}
 
-\item{use_cache}{Logical; use cache or not.}
+\item{ranges}{Named list of parameter grids for \code{cost} and \code{gamma}
+used during grid search with a \code{radial} kernel.}
 
-\item{seed}{A seed for SVM.}
+\item{adjust_weights}{Logical; whether to adjust predicted class
+probabilities by training set priors.}
+
+\item{use_cache}{Logical; whether to reuse cached tuned SVM results when
+available.}
+
+\item{seed}{Random seed for reproducible SVM tuning.}
+
+\item{...}{Additional arguments (currently unused).}
 }
 \value{
-Two lists of (1) SVM probability matrix and (2) expression data.
+A tibble of long-format SVM probabilities (\code{purity}),
+  \code{entropy}, predicted \code{svm} class, and \code{loc_score}.
 }
 \description{
-Train localization SVM.
+Fits or loads a radial-kernel support vector machine (SVM) on reference
+subcellular markers, computes optional prior-adjusted class probabilities,
+Shannon entropy, and localization scores, and returns a tidy long-format
+probability table.
 }

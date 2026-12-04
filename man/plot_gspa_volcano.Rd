@@ -35,7 +35,8 @@ plot_gspa_volcano(
 \arguments{
 \item{gsets}{The gene sets.}
 
-\item{is_subcellular}{Logical; does data contain subcellular specificity.}
+\item{is_subcellular}{Logical; whether volcano plots use subcellular
+annotation mode. Default is `FALSE`.}
 
 \item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
 \code{prot_acc} and \code{gene}.}
@@ -43,19 +44,19 @@ plot_gspa_volcano(
 \item{id_gspa}{Character string; the ID type used in GSPA. The default is
 \code{entrez}.}
 
-\item{show_sig}{Character string indicating the type of significance values
-to be shown with \code{\link{prnGSPAMap}}. The default is \code{"none"}.
-Additional choices are from \code{c("pVal", "qVal")} where \code{pVal} or
-\code{qVal} will be shown, respectively, in the facet grid of the plots.}
+\item{show_sig}{Character string specifying which significance values to display
+in the plot facet grid. Choices are `"none"`, `"pVal"`, and `"qVal"`.
+Default is `"none"`.}
 
-\item{topn_labels}{A non-negative integer; the top-n species for labeling in a
-plot. At \code{topn_labels = 0}, no labels of proteins/peptides will be
-shown. The default is to label the top-20 species with the lowest p-values.}
+\item{topn_labels}{Non-negative integer specifying how many top species with
+the lowest p-values are labeled in each plot. At `topn_labels = 0`, no
+feature labels are shown. Default is `20`.}
 
-\item{show_gspa_cutoff_lines}{Logical; to show GSPA protein cut-off lines or
-not.}
+\item{show_gspa_cutoff_lines}{Logical; whether to display GSPA cutoff lines on
+plots. Default is `TRUE`.}
 
-\item{add_id_table}{Logical; add ID tables to the visualization or not.}
+\item{add_id_table}{Logical; whether to append identifier tables to the
+visualization output. Default is `TRUE`.}
 
 \item{pval_cutoff}{Numeric value or vector; the cut-off in protein
 significance \code{pVal}. Entries with \code{pVals} less significant than
@@ -77,12 +78,11 @@ of \code{id} in the \code{call}.}
 
 \item{fml_nm}{A character string; the name of \code{fml}.}
 
-\item{theme}{A
-\href{https://ggplot2.tidyverse.org/reference/ggtheme.html}{ggplot2} theme,
-i.e., theme_bw(), or a custom theme. At the NULL default, a system theme
-will be applied.}
+\item{theme}{Optional ggplot2 theme object applied to plots. Default is
+`NULL`.}
 
-\item{use_gl_bg}{Logical; if TRUE, use the global data as the background.}
+\item{use_gl_bg}{Logical; if `TRUE`, use global background data rather than
+gene-set-scoped background. Default is `FALSE`.}
 }
 \description{
 Volcano plots of protein \code{log2FC} under given gene sets

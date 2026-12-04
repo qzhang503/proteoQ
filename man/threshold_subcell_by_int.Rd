@@ -7,14 +7,19 @@
 threshold_subcell_by_int(df, id = "gene", col_fraction = NULL, fct = 1)
 }
 \arguments{
-\item{df}{A data frame.}
+\item{df}{Data frame containing \code{log10Int}, \code{sub_location}, the
+identifier column, and the fraction column.}
 
-\item{id}{An identifier}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{col_fraction}{The column key indicating subcellular locations.}
+\item{col_fraction}{Column key indicating subcellular fractions or
+locations.}
 
-\item{fct}{A multiplification factor in intensity thresholding.}
+\item{fct}{Multiplication factor applied in intensity thresholding.}
 }
 \description{
-Threshold subcellular locations by intensity.
+For each identifier group, promotes unassigned (\code{NA})
+\code{sub_location} entries to their corresponding fraction when their
+\code{log10Int} meets or exceeds the minimum assigned \code{log10Int}
+adjusted by \code{log10(fct)}.
 }

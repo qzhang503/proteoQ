@@ -14,18 +14,19 @@ hupdate_subcellular(
 )
 }
 \arguments{
-\item{df_trend}{Trend results}
+\item{df_trend}{Data frame of trend results.}
 
-\item{dat_dir}{The working directory.}
+\item{dat_dir}{Working data directory.}
 
-\item{id}{A protein identifier.}
+\item{id}{Identifier column name (e.g., \code{"gene"}).}
 
-\item{label_scheme_sub}{Metadata.}
+\item{label_scheme_sub}{Metadata data frame describing samples, fractions,
+and subtypes.}
 
-\item{col_fraction}{The column key in metadata linking to subcellular
+\item{col_fraction}{Column key in metadata linking to subcellular fraction
 values.}
 
-\item{col_subtye}{The column key metadata linking to sample sub-types.}
+\item{col_subtype}{Column key in metadata linking to sample subtypes.}
 }
 \description{
 Not used.

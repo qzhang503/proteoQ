@@ -2,23 +2,28 @@
 % Please edit documentation in R/trends.R
 \name{find_trend_m}
 \alias{find_trend_m}
-\title{Helper to compile arguments for trend analysis}
+\title{Compiles Clustering Arguments for Trend Analysis}
 \usage{
 find_trend_m(dots, choice = "cmeans", n_clust = 5L, df_mean_log2r)
 }
 \arguments{
-\item{dots}{Arguments of trend clustering.}
+\item{dots}{Named list of unevaluated expressions captured from `...` via
+[rlang::enexprs()].}
 
-\item{choice}{Character string; the clustering method in \code{c("cmeans",
-"clara", "kmeans", "pam", "fanny")}. The default is "cmeans".}
+\item{choice}{Character scalar specifying the clustering algorithm (`"cmeans"`,
+`"kmeans"`, `"clara"`, `"pam"`, or `"fanny"`). Default is `"cmeans"`.}
 
-\item{n_clust}{Numeric vector; the number(s) of clusters that data will be
-divided into. At the NULL default, it will be determined by the gap method
-in \code{\link[cluster]{clusGap}}. The \code{n_clust} overwrites the
-argument \code{centers} in \code{\link[e1071]{cmeans}}.}
+\item{n_clust}{Integer or numeric cluster count. Default is `5L`.}
 
-\item{df_mean_log2r}{Data of mean log2Ratio.}
+\item{df_mean_log2r}{Data frame or matrix of mean `log2Ratio` values used to
+compute the default fuzzifier `m` for `cmeans` when `m` is omitted.}
+}
+\value{
+A named list with elements `dots` (filtered and updated argument
+  expressions/values) and `n_clust` (resolved cluster count).
 }
 \description{
-Helper to compile arguments for trend analysis
+Filters, normalizes, and supplies default arguments for unsupervised
+clustering methods (`cmeans`, `kmeans`, `clara`, `pam`, and `fanny`) used
+in [anal_prnTrend()].
 }

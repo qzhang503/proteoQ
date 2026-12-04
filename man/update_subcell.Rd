@@ -17,26 +17,34 @@ update_subcell(
 )
 }
 \arguments{
-\item{data_type}{The type of data in either \code{Protein} or \code{Peptide}.}
+\item{data_type}{Character string specifying data type; one of
+\code{"Protein"} or \code{"Peptide"}.}
 
-\item{df}{Automatically determined: a data frame from
-\code{Protein_pVals.txt} or \code{Peptide_pVals.txt}.}
+\item{df}{Optional data frame from \code{Protein_pVals.txt} or
+\code{Peptide_pVals.txt}. Read automatically when \code{NULL}.}
 
-\item{exclude_tetherome}{Logical; remove tetherome entries or not by nullifying
-pVals.}
+\item{exclude_tetherome}{Logical; whether to remove tetherome entries by
+nullifying p-values.}
 
-\item{dat_dir}{The working directory.}
+\item{exclude_chess_np_mito}{Logical; whether to exclude CHESS NP/mito
+entries during subcellular annotation.}
 
-\item{filepath}{Automatically determined: the fiepath to \code{Protein} or
-\code{Peptide} table.}
+\item{dat_dir}{Working data directory. Defaults to \code{get_gl_dat_dir()}.}
 
-\item{fml_nms}{Automatically determined: the formula names used in
+\item{filepath}{File path to the \code{Protein} or \code{Peptide} model
+directory. Defaults to \code{file.path(dat_dir, data_type, "Model")}.}
+
+\item{fml_nms}{Optional character vector of formula names used in
 \code{prnSig} or \code{pepSig}.}
 
-\item{label_scheme_sub}{Automatically determined: metadata.}
+\item{label_scheme_sub}{Optional metadata data frame. Loaded via
+\code{load_ls_group()} when \code{NULL}.}
+
+\item{...}{Formula definitions (\code{~ ...}) and optional
+\code{filter_*}, \code{arrange_*}, or \code{select_*} expressions.}
 }
 \description{
-Nullify pVals for proteins found but not belonging to a subcellular fraction.
-Intensity fields of \code{I[0-9]{3}} and log2Ratio files of
-\code{[NZ]{0,1}_log2R} remains intact.
+Nullify p-values for entries found but not belonging to a subcellular
+fraction. Intensity columns matching \code{I[0-9]{3}} and log2-ratio columns
+matching \code{[NZ]{0,1}_log2R} remain intact.
 }
