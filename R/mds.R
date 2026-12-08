@@ -1,134 +1,229 @@
-#' Geom plot for ggpairs
+#' Lower-panel scatter and label helper for `GGally::ggpairs()`
 #'
-#' @param data Input data.
-#' @param mapping The mapping for ggplot2.
-#' @param params Additional parameters for geom_point.
+#' Draws a scatter layer with `ggplot2::geom_point()` and optionally overlays
+#' feature labels from `data$Label` using `ggplot2::geom_text()`.
+#'
+#' @param data Data frame or tibble for the current panel.
+#' @param mapping Aesthetic mapping object (`aes`) supplied by `GGally::ggpairs()`.
+#' @param params Optional list of additional arguments passed to
+#'   `ggplot2::geom_point()` (default `list()`).
+#' @param show_ids Logical; if `TRUE`, draws text labels from the `Label`
+#'   column of `data`.
+#' @param ... Additional arguments passed to `ggplot2::geom_text()`.
+#'
 #' @inheritParams prnPCA
-#' @import dplyr ggplot2 
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-geom_lower_text <- function(data, mapping, params, show_ids, ...) 
-{
-  mapping_xy <- mapping %>% .[names(.) %in% c("x", "y")]
-
-  p <- ggplot() +
-    rlang::eval_tidy(rlang::quo(geom_point(data = data, mapping = mapping, !!!params)))
-
-  if (show_ids) {
-    stopifnot("Label" %in% names(data))
-
-    p <- p + rlang::eval_tidy(rlang::quo(geom_text(data = data, mapping = mapping_xy,
-                                                   label = data$Label,
-                                                   color = "gray", ...)))
+#'
+#' @return A `ggplot` object representing the lower-panel layer stack.
+#' @import dplyr ggplot2
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @noRd
+geom_lower_text <- function(data, mapping, params = list(), show_ids = FALSE, ...) {
+  if (missing(data) || !is.data.frame(data)) {
+    stop("'data' must be a data frame or tibble.", call. = FALSE)
   }
-
+  
+  if (missing(mapping)) {
+    stop("'mapping' is required.", call. = FALSE)
+  }
+  
+  if (is.null(params)) {
+    params <- list()
+  }
+  
+  xy_names <- intersect(names(mapping), c("x", "y"))
+  mapping_xy <- mapping[xy_names]
+  
+  p <- ggplot2::ggplot() +
+    rlang::eval_tidy(
+      rlang::quo(
+        ggplot2::geom_point(
+          data = data,
+          mapping = mapping,
+          !!!params
+        )
+      )
+    )
+  
+  if (isTRUE(show_ids)) {
+    if (!"Label" %in% names(data)) {
+      stop("Column 'Label' must be present in 'data' when 'show_ids = TRUE'.", call. = FALSE)
+    }
+    
+    txt_aes <- do.call(
+      ggplot2::aes,
+      c(as.list(mapping_xy), list(label = rlang::expr(.data[["Label"]])))
+    )
+    
+    p <- p +
+      rlang::eval_tidy(
+        rlang::quo(
+          ggplot2::geom_text(
+            data = data,
+            mapping = txt_aes,
+            color = "gray",
+            ...
+          )
+        )
+      )
+  }
+  
   p
 }
 
 
-#' Plots MDS
+#' Plot Multidimensional Scaling (MDS) Coordinates
+#'
+#' Computes MDS coordinates via `scoreMDS()` and renders either a 2D scatter
+#' plot (`dimension == 2L`) or a lower-triangle pairs matrix via
+#' `GGally::ggpairs()` (`dimension > 2L`), with optional manual/brewer scales,
+#' ellipses, and feature/sample labels.
+#'
+#' @param choice Character scalar selecting the MDS method (`"cmdscale"` or
+#'   `"isoMDS"`).
+#' @param dist_co Numeric distance cutoff passed to `scoreMDS()` (default
+#'   `log2(1)`).
+#' @param adjEucDist Logical; if `TRUE`, adjusts Euclidean distances in
+#'   `scoreMDS()` (default `FALSE`).
+#' @param method Character scalar specifying the distance metric passed to
+#'   `scoreMDS()` (default `"euclidean"`).
+#' @param p Numeric power parameter for Minkowski distance (default `2`).
+#' @param k Integer number of MDS dimensions to compute in `scoreMDS()`
+#'   (default `3`).
+#' @param dimension Integer number of dimensions to plot (`2` or higher;
+#'   default `2`).
+#' @param folds Integer number of cross-validation/resampling folds passed to
+#'   `scoreMDS()` (default `1`).
+#' @param show_ids Logical; if `TRUE`, displays point labels (`Label`) on the
+#'   plot (default `FALSE`).
+#' @param show_ellipses Logical; if `TRUE`, adds group ellipses via
+#'   `ggplot2::stat_ellipse()` (default `FALSE`).
+#' @param col_group Optional column name in `df` / `label_scheme_sub` defining
+#'   sample groups.
+#' @param col_order Optional column name used to order rows and factor levels.
+#' @param col_color Optional column name mapped to `colour`.
+#' @param col_fill Optional column name mapped to `fill`.
+#' @param col_shape Optional column name mapped to `shape`.
+#' @param col_size Optional column name mapped to `size`.
+#' @param col_alpha Optional column name mapped to `alpha`.
+#' @param color_brewer Optional `RColorBrewer` palette name for `colour`.
+#' @param fill_brewer Optional `RColorBrewer` palette name for `fill`.
+#' @param size_manual Optional vector of manual point sizes.
+#' @param shape_manual Optional vector of manual point shapes.
+#' @param alpha_manual Optional vector of manual alpha values.
+#' @param center_features Logical; if `TRUE`, centers features prior to MDS
+#'   (default `TRUE`).
+#' @param scale_features Logical; if `TRUE`, scales features prior to MDS
+#'   (default `TRUE`).
+#' @param anal_type Character scalar identifying the analysis type (default
+#'   `"MDS"`).
+#' @param ... Additional arguments including `filter_*` / `arrange_*`
+#'   expressions, `scoreMDS()` / `dist()` / `cmdscale()` / `isoMDS()`
+#'   arguments, and `ggplot2::ggsave()` options.
 #'
 #' @inheritParams prnMDS
 #' @inheritParams info_anal
 #' @inheritParams gspaTest
-#' @import dplyr ggplot2 
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-plotMDS <- function (df = NULL, id = NULL, label_scheme_sub = NULL,
-                     choice = "cmdscale", 
-                     dist_co = log2(1), adjEucDist = FALSE, 
-                     method = "euclidean", p = 2,
-                     k = 3, dimension = 2, folds = 1, show_ids = FALSE, 
-                     show_ellipses = FALSE,
-                     col_group = NULL, col_order = NULL, 
-                     col_color = NULL, col_fill = NULL, col_shape = NULL, 
-                     col_size = NULL,
-                     col_alpha = NULL,
-                     color_brewer = NULL, fill_brewer = NULL,
-                     size_manual = NULL, shape_manual = NULL, alpha_manual = NULL,
-                     scale_log2r = TRUE, complete_cases = FALSE,
-                     filepath = NULL, filename = NULL, 
-                     center_features = TRUE, scale_features = TRUE,
-                     theme = NULL, anal_type = "MDS",
-                     ...) 
-{
-  stopifnot(vapply(c(scale_log2r, complete_cases, adjEucDist, 
-                     show_ids, 
-                     center_features, scale_features),
-                   rlang::is_logical, logical(1L)))
+#'
+#' @return Invisibly returns the data frame `df` containing computed MDS
+#'   coordinates and plot annotations.
+#' @import dplyr ggplot2
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @noRd
+plotMDS <- function(
+    df = NULL, id = NULL, label_scheme_sub = NULL,
+    choice = "cmdscale",
+    dist_co = log2(1), adjEucDist = FALSE,
+    method = "euclidean", p = 2,
+    k = 3, dimension = 2, folds = 1, show_ids = FALSE,
+    show_ellipses = FALSE,
+    col_group = NULL, col_order = NULL,
+    col_color = NULL, col_fill = NULL, col_shape = NULL,
+    col_size = NULL,
+    col_alpha = NULL,
+    color_brewer = NULL, fill_brewer = NULL,
+    size_manual = NULL, shape_manual = NULL, alpha_manual = NULL,
+    scale_log2r = TRUE, complete_cases = FALSE,
+    filepath = NULL, filename = NULL,
+    center_features = TRUE, scale_features = TRUE,
+    theme = NULL, anal_type = "MDS",
+    ...) {
+  stopifnot(vapply(
+    list(
+      scale_log2r, complete_cases, adjEucDist,
+      show_ids, show_ellipses,
+      center_features, scale_features
+    ),
+    function(x) is.logical(x) && length(x) == 1L && !is.na(x),
+    logical(1L)
+  ))
   
-  stopifnot(vapply(c(p, k), is.numeric, logical(1L)))
-  if (!nrow(label_scheme_sub)) stop("Empty metadata.")
-  if (complete_cases) df <- my_complete_cases(df, scale_log2r, label_scheme_sub)
+  stopifnot(
+    is.numeric(p), length(p) == 1L, !is.na(p),
+    is.numeric(k), length(k) == 1L, !is.na(k),
+    is.numeric(dimension), length(dimension) == 1L, !is.na(dimension)
+  )
+  
+  if (is.null(label_scheme_sub) || !nrow(label_scheme_sub)) {
+    stop("Empty metadata.", call. = FALSE)
+  }
+  
+  if (is.null(df) || !is.data.frame(df)) {
+    stop("'df' must be a non-null data frame or tibble.", call. = FALSE)
+  }
+  
+  if (is.null(filename) || !nzchar(filename)) {
+    stop("'filename' is required for plotMDS().", call. = FALSE)
+  }
+  
+  if (isTRUE(complete_cases)) {
+    df <- my_complete_cases(df, scale_log2r, label_scheme_sub)
+  }
   
   dots <- rlang::enexprs(...)
-  lang_dots    <- dots[unlist(lapply(dots, is.language))]
-  filter_dots  <- lang_dots[grepl("^filter_", names(lang_dots))]
-  arrange_dots <- lang_dots[grepl("^arrange_", names(lang_dots))]
-  dots <- dots[!dots %in% c(filter_dots, arrange_dots)]
+  dot_names <- names(dots) %||% rep("", length(dots))
+  is_lang <- vapply(dots, is.language, logical(1L))
   
-  anal_dots <- dots[names(dots) %in% 
-                      c("d", "k", "eig", "add", "x.ret", "list.", # cmdscale
-                        "y", "maxit", "trace", "tol",             # isoMDS
-                        "x", "method", "diag", "upper", "p", "m") # dist
-                    ]
-
-  dots <- dots[!dots %in% anal_dots]
-
-  # (1) overwriting args: to this <- from `cmdscale`
-  # ... NA ...
+  filter_dots <- dots[is_lang & grepl("^filter_", dot_names)]
+  arrange_dots <- dots[is_lang & grepl("^arrange_", dot_names)]
+  drop_expr_names <- unique(c(names(filter_dots), names(arrange_dots)))
+  drop_expr_names <- drop_expr_names[nzchar(drop_expr_names)]
+  if (length(drop_expr_names)) {
+    dots <- dots[!names(dots) %in% drop_expr_names]
+  }
   
-  # (2) excluded formalArgs: 
-  if (!is.null(anal_dots[["x"]])) {
-    warning("Argument `x` in `dist()` automated.")
-  }
-
-  if (!is.null(anal_dots[["diag"]])) {
-    warning("Argument `diag` in `dist()` automated.")
-  }
-
-  if (!is.null(anal_dots[["upper"]])) {
-    warning("Argument `upper` in `dist()` automated.")
-  }
-
-  if (!is.null(anal_dots[["m"]])) {
-    warning("Argument `m` in `dist()` not used.")
-  }
-
-  if (!is.null(anal_dots[["d"]])) {
-    warning("Distance object `d` automated.")
-  }
-
-  if (!is.null(anal_dots[["eig"]])) {
-    warning("Argument `eig` in `cmdscale()` automated.")
-  }
-
-  if (!is.null(anal_dots[["x.ret"]])) {
-    warning("Argument `x.ret` in `cmdscale()` automated.")
-  }
-
-  if (!is.null(anal_dots[["list."]])) {
-    warning("Argument `list.` in `cmdscale()` automated.")
-  }
-
-  if (!is.null(anal_dots[["y"]])) {
-    warning("Argument `y` in `isoMDS()` automated.")
-  }
-
-  # note that `method`, `k`, `p` already in main arguments
-  anal_dots <- anal_dots[!names(anal_dots) %in% 
-                           c("x", "method", "diag", "upper", "p", "m")]
-  anal_dots <- anal_dots[!names(anal_dots) %in% 
-                           c("d", "k", "eig", "x.ret", "list.")] # "add",
-  anal_dots <- anal_dots[!names(anal_dots) %in% 
-                           c("y")] # "maxit", "trace", "tol"
+  anal_arg_names <- c(
+    "d", "k", "eig", "add", "x.ret", "list.", # cmdscale
+    "y", "maxit", "trace", "tol", # isoMDS
+    "x", "method", "diag", "upper", "p", "m" # dist
+  )
+  anal_dots <- dots[names(dots) %in% anal_arg_names]
   
-  # (3) conversion: expr to character string
-  # ... NA ...
+  if (length(anal_dots)) {
+    dots <- dots[!names(dots) %in% names(anal_dots)]
+  }
   
-  # (4) overwriting from this -> to `cmdscale` defaults
-  # ... NA ...
+  automated_warnings <- c(
+    x = "Argument `x` in `dist()` automated.",
+    diag = "Argument `diag` in `dist()` automated.",
+    upper = "Argument `upper` in `dist()` automated.",
+    m = "Argument `m` in `dist()` not used.",
+    d = "Distance object `d` automated.",
+    eig = "Argument `eig` in `cmdscale()` automated.",
+    x.ret = "Argument `x.ret` in `cmdscale()` automated.",
+    list. = "Argument `list.` in `cmdscale()` automated.",
+    y = "Argument `y` in `isoMDS()` automated."
+  )
+  
+  for (nm in names(automated_warnings)) {
+    if (!is.null(anal_dots[[nm]])) {
+      warning(automated_warnings[[nm]], call. = FALSE)
+    }
+  }
+  
+  reserved_anal_args <- c("x", "method", "diag", "upper", "p", "m", "d", "k", "eig", "x.ret", "list.", "y")
+  anal_dots <- anal_dots[!names(anal_dots) %in% reserved_anal_args]
   
   fn_prefix <- tools::file_path_sans_ext(filename)
-  fn_suffix <- tools::file_ext(filename)
   
   df <- df |>
     filters_in_call(!!!filter_dots) |>
@@ -142,1342 +237,1408 @@ plotMDS <- function (df = NULL, id = NULL, label_scheme_sub = NULL,
       scale_features = scale_features,
       dist_co = dist_co,
       adjEucDist = adjEucDist,
-      choice = choice, 
+      choice = choice,
       method = method,
       p = p,
       k = k,
       col_group = col_group,
       folds = folds,
       out_file = file.path(filepath, paste0(fn_prefix, "_res.txt")),
-      !!!anal_dots)
-
-  if (ok_col_group <- length(col_group) && col_group != ".") {
-    levels_group <- unique(df[[col_group]])
-    if (!length(levels_group)) ok_col_group <- FALSE
-  } else {
-    levels_group <- NULL
+      !!!anal_dots
+    )
+  
+  has_col <- function(col_nm) {
+    is.character(col_nm) && length(col_nm) == 1L && !is.na(col_nm) &&
+      nzchar(col_nm) && col_nm != "." && col_nm %in% names(df)
   }
   
-  if (ok_col_color <- length(col_color) && col_color != ".") {
-    levels_color <- unique(df[[col_color]])
-    if (!length(levels_color)) ok_col_color <- FALSE
-  } else {
-    levels_color <- NULL
-  }
+  ok_col_group <- has_col(col_group)
+  ok_col_color <- has_col(col_color)
+  ok_col_fill <- has_col(col_fill)
+  ok_col_shape <- has_col(col_shape)
+  ok_col_alpha <- has_col(col_alpha)
+  ok_col_size <- has_col(col_size)
+  ok_col_order <- has_col(col_order)
   
-  if (ok_col_fill <- length(col_fill) && col_fill != ".") {
-    levels_fill <- unique(df[[col_fill]])
-    if (!length(levels_fill)) ok_col_fill <- FALSE
-  } else {
-    levels_fill <- NULL
-  }
-  
-  if (ok_col_shape <- length(col_shape) && col_shape != ".") {
-    levels_shape <- unique(df[[col_shape]])
-    if (!length(levels_shape)) ok_col_shape <- FALSE
-  } else {
-    levels_shape <- NULL
-  }
-  
-  if (ok_col_alpha <- length(col_alpha) && col_alpha != ".") {
-    levels_alpha <- unique(df[[col_alpha]])
-    if (!length(levels_alpha)) ok_col_alpha <- FALSE
-  } else {
-    levels_alpha <- NULL
-  }
-  
-  if (ok_col_size <- length(col_size) && col_size != ".") {
-    levels_size <- unique(df[[col_size]])
-    if (!length(levels_size)) ok_col_size <- FALSE
-  } else {
-    levels_size <- NULL
-  }
-  
-  if (ok_col_order <- length(col_order) && col_order != ".") {
-    levels_order <- unique(df[[col_order]])
-    if (!length(levels_order)) ok_col_order <- FALSE
-  } else {
-    levels_order <- NULL
-  }
-
-  # !(all(is.null(df[[col_order]])) || all(is.null(df[[col_group]])))
   if (ok_col_order) {
-    df <- df |> dplyr::arrange(!!rlang::sym(col_order))
+    df <- df |> dplyr::arrange(.data[[col_order]])
     
-    if (ok_col_group) {
-      levels_group <- unique(df[[col_group]])
-      
-      df <- df |>
-        dplyr::mutate(
-          !!col_group := factor(!!rlang::sym(col_group), levels = levels_group))
-    }
-    
-    if (ok_col_color) {
-      levels_color <- unique(df[[col_color]])
-      
-      df <- df |>
-        dplyr::mutate(
-          !!col_color := factor(!!rlang::sym(col_color), levels = levels_color))
-    }
-    
-    if (ok_col_fill) {
-      levels_fill <- unique(df[[col_fill]])
-      
-      df <- df |>
-        dplyr::mutate(
-          !!col_fill := factor(!!rlang::sym(col_fill), levels = levels_fill))
-    }
-    
-    if (ok_col_shape) {
-      levels_shape <- unique(df[[col_shape]])
-      
-      df <- df |>
-        dplyr::mutate(
-          !!col_shape := factor(!!rlang::sym(col_shape), levels = levels_shape))
-    }
-    
-    if (ok_col_size) {
-      levels_size <- unique(df[[col_size]])
-      
-      df <- df |>
-        dplyr::mutate(
-          !!col_size := factor(!!rlang::sym(col_size), levels = levels_size))
-    }
-    
-    if (ok_col_alpha) {
-      levels_alpha <- unique(df[[col_alpha]])
-      
-      df <- df |>
-        dplyr::mutate(
-          !!col_alpha := factor(!!rlang::sym(col_alpha), levels = levels_alpha))
+    for (col_nm in c(col_group, col_color, col_fill, col_shape, col_size, col_alpha)) {
+      if (has_col(col_nm)) {
+        lvls <- unique(df[[col_nm]])
+        df <- df |> dplyr::mutate(!!col_nm := factor(.data[[col_nm]], levels = lvls))
+      }
     }
   }
   
-  # key `Label` used in `geom_lower_text()`
-  df$Label <- if ("Sample_ID" %in% names(df)) 
+  df$Label <- if ("Sample_ID" %in% names(df)) {
     df$Sample_ID
-  else if (id %in% names(df)) 
+  } else if (!is.null(id) && id %in% names(df)) {
     df[[id]]
-  else 
-    df[, 1, drop = FALSE]
-  
-  map_color <- map_fill <- map_shape <- map_size <- map_alpha <- NA
-  nms <- names(df)
-  
-  if (col_color != "Color" || !col_color %in% nms) {
-    assign(paste0("map_", tolower(col_color)), "X")
+  } else {
+    df[[1L]]
   }
   
-  if (col_fill != "Fill" || !col_fill %in% nms) {
-    assign(paste0("map_", tolower(col_fill)), "X")
-  }
+  if (!ok_col_color) col_color <- NULL
+  if (!ok_col_fill) col_fill <- NULL
+  if (!ok_col_shape) col_shape <- NULL
+  if (!ok_col_size) col_size <- NULL
+  if (!ok_col_alpha) col_alpha <- NULL
   
-  if (col_shape != "Shape" || !col_shape %in% nms) {
-    assign(paste0("map_", tolower(col_shape)), "X")
-  }
-  
-  if (col_size != "Size" || !col_size %in% nms) {
-    assign(paste0("map_", tolower(col_size)), "X")
-  }
-  
-  if (col_alpha != "Alpha" || !col_alpha %in% nms) {
-    assign(paste0("map_", tolower(col_alpha)), "X")
-  }
-  
-  if (!is.na(map_color)) col_color <- NULL
-  if (!is.na(map_fill)) col_fill <- NULL
-  if (!is.na(map_shape)) col_shape <- NULL
-  if (!is.na(map_size)) col_size <- NULL
-  if (!is.na(map_alpha)) col_alpha <- NULL
-  
-  rm(list = c("map_color", "map_fill", "map_shape", "map_size", "map_alpha", "nms"))
-  suppressWarnings(rm(list = c("map_.")))
-  
-  proteoq_mds_theme <- theme_bw() + theme(
-    axis.text.x  = element_text(angle=0, vjust=0.5, size=16),
-    axis.text.y  = element_text(angle=0, vjust=0.5, size=16),
-    axis.title.x = element_text(colour="black", size=18),
-    axis.title.y = element_text(colour="black", size=18),
-    plot.title = element_text(face="bold", colour="black", 
-                              size=20, hjust=0.5, vjust=0.5),
-    
-    panel.grid.major.x = element_blank(),
-    panel.grid.minor.x = element_blank(),
-    panel.grid.major.y = element_blank(),
-    panel.grid.minor.y = element_blank(),
-    
-    legend.key = element_rect(colour = NA, fill = 'transparent'),
-    legend.background = element_rect(colour = NA,  fill = "transparent"),
-    legend.title = element_blank(),
-    legend.text = element_text(colour="black", size=14),
+  proteoq_mds_theme <- ggplot2::theme_bw() + ggplot2::theme(
+    axis.text.x = ggplot2::element_text(angle = 0, vjust = 0.5, size = 16),
+    axis.text.y = ggplot2::element_text(angle = 0, vjust = 0.5, size = 16),
+    axis.title.x = ggplot2::element_text(colour = "black", size = 18),
+    axis.title.y = ggplot2::element_text(colour = "black", size = 18),
+    plot.title = ggplot2::element_text(face = "bold", colour = "black", size = 20, hjust = 0.5, vjust = 0.5),
+    panel.grid.major.x = ggplot2::element_blank(),
+    panel.grid.minor.x = ggplot2::element_blank(),
+    panel.grid.major.y = ggplot2::element_blank(),
+    panel.grid.minor.y = ggplot2::element_blank(),
+    legend.key = ggplot2::element_rect(colour = NA, fill = "transparent"),
+    legend.background = ggplot2::element_rect(colour = NA, fill = "transparent"),
+    legend.title = ggplot2::element_blank(),
+    legend.text = ggplot2::element_text(colour = "black", size = 14),
     legend.text.align = 0,
     legend.box = NULL
   )
   
-  if (is.null(theme)) theme <- proteoq_mds_theme
+  if (is.null(theme)) {
+    theme <- proteoq_mds_theme
+  }
   
-  # --- check dimension ---
   if (dimension < 2L) {
-    warning("The `dimension` increased from ", dimension, 
-            " to a minimum of 2.")
+    warning("The `dimension` increased from ", dimension, " to a minimum of 2.", call. = FALSE)
     dimension <- 2L
   }
   
-  ranges <- seq_len(dimension)
-  cols <- names(df) %>% .[. %in% paste0("Coordinate.", ranges)]
-  
-  max_dim <- names(df) %>% .[grepl("^Coordinate\\.[0-9]+", .)] %>% length()
+  max_dim <- sum(grepl("^Coordinate\\.[0-9]+$", names(df)))
+  if (max_dim < 2L) {
+    stop("At least two 'Coordinate.<n>' columns are required to plot MDS.", call. = FALSE)
+  }
   
   if (dimension > max_dim) {
-    warning("The `dimension` decreased from ", dimension, 
-            " to a maximum of ", max_dim, ".")
+    warning("The `dimension` decreased from ", dimension, " to a maximum of ", max_dim, ".", call. = FALSE)
     dimension <- max_dim
   }
   
-  rm(list = c("max_dim"))
+  cols <- paste0("Coordinate.", seq_len(dimension))
+  cols <- cols[cols %in% names(df)]
+  col_labs <- gsub("\\.", " ", cols)
   
-  ## Set up aes
-  if ((length(col_color)) && col_color == ".") col_color <- NULL
-  if ((length(col_fill)) && col_fill == ".") col_fill <- NULL
-  if ((length(col_shape)) && col_shape == ".") col_shape <- NULL
-  if ((length(col_size)) && col_size == ".") col_size <- NULL
-  if ((length(col_alpha)) && col_alpha == ".") col_alpha <- NULL
+  aes_list <- list()
+  if (dimension <= 2L) {
+    aes_list$x <- rlang::expr(.data[["Coordinate.1"]])
+    aes_list$y <- rlang::expr(.data[["Coordinate.2"]])
+  }
+  if (!is.null(col_color)) aes_list$colour <- rlang::expr(.data[[col_color]])
+  if (!is.null(col_shape)) aes_list$shape <- rlang::expr(.data[[col_shape]])
+  if (!is.null(col_fill)) aes_list$fill <- rlang::expr(.data[[col_fill]])
+  if (!is.null(col_size)) aes_list$size <- rlang::expr(.data[[col_size]])
+  if (!is.null(col_alpha)) aes_list$alpha <- rlang::expr(.data[[col_alpha]])
   
-  if (dimension > 2L) {
-    mapping <- aes(
-      colour = !!if (!is.null(col_color)) rlang::sym(col_color),
-      shape  = !!if (!is.null(col_shape)) rlang::sym(col_shape),
-      fill   = !!if (!is.null(col_fill))  rlang::sym(col_fill), 
-      size = !!if (!is.null(col_size)) rlang::sym(col_size),
-      alpha  = !!if (!is.null(col_alpha)) rlang::sym(col_alpha),
-    )
-  } else {
-    mapping <- aes(
-      x = Coordinate.1,
-      y = Coordinate.2,
-      colour = !!if (!is.null(col_color)) rlang::sym(col_color),
-      shape  = !!if (!is.null(col_shape)) rlang::sym(col_shape),
-      fill   = !!if (!is.null(col_fill))  rlang::sym(col_fill), 
-      size = !!if (!is.null(col_size)) rlang::sym(col_size),
-      alpha  = !!if (!is.null(col_alpha)) rlang::sym(col_alpha),
-    )
+  mapping_var <- do.call(ggplot2::aes, aes_list)
+  mapped_names <- names(mapping_var)
+  
+  for (col_nm in c(col_color, col_fill, col_shape, col_size, col_alpha)) {
+    if (!is.null(col_nm) && anyNA(df[[col_nm]])) {
+      warning("NA/incomplete aesthetics in column `", col_nm, "`.\n", call. = FALSE)
+    }
   }
   
-  idxes <- purrr::map(mapping, `[[`, 1) %>% purrr::map_lgl(is.null)
-  
-  mapping_var <- mapping[!idxes]
-  mapping_fix <- mapping[idxes]
-  
-  local({
-    nms <- names(mapping_var)
-    not_xy <- which(!nms %in% c("x", "y"))
-    
-    vars <- mapping_var[not_xy]
-    
-    if (length(vars)) {
-      for (var in vars) {
-        col <- quo_name(var)
-        
-        if (anyNA(df[[col]])) {
-          warning("NA/incomplete aesthetics in column `", col, "`.\n")
-        }
-      }
-    }
-  })
-  
-  fix_args <- list(colour = NA, # "darkgray", 
-                   fill = NA, 
-                   shape = 21, 
-                   size = 4, 
-                   alpha = 0.9)
-  fix_args <- fix_args[names(fix_args) %in% names(mapping_fix)]
-  fix_args <- fix_args[!is.na(fix_args)]
+  fix_args <- list(colour = NA, fill = NA, shape = 21, size = 4, alpha = 0.9)
+  fix_args <- fix_args[!names(fix_args) %in% mapped_names]
   fix_args$stroke <- 0.5
-  fix_args <- fix_args[!names(fix_args) %in% names(mapping_var)]
-
-  # --- set up axis labels ---
-  col_labs <- cols %>% gsub("\\.", " ", .)
   
-  # --- plots ---
   if (dimension > 2L) {
-    p <- GGally::ggpairs(df,
-                         axisLabels = "internal",
-                         columns = cols,
-                         mapping = mapping_var,
-                         columnLabels = col_labs,
-                         labeller = label_wrap_gen(10),
-                         title = "",
-                         lower = list(continuous = wrap(geom_lower_text,
-                                                        params = fix_args,
-                                                        show_ids = show_ids,
-                                                        size = 3)),
-                         upper = "blank")
+    p <- GGally::ggpairs(
+      df,
+      axisLabels = "internal",
+      columns = cols,
+      mapping = mapping_var,
+      columnLabels = col_labs,
+      labeller = ggplot2::label_wrap_gen(10),
+      title = "",
+      lower = list(
+        continuous = GGally::wrap(
+          geom_lower_text,
+          params = fix_args,
+          show_ids = show_ids,
+          size = 3
+        )
+      ),
+      upper = "blank"
+    )
     
     p <- p + theme
     
-    if (!is.null(fill_brewer)) {
-      for (x in 2:dimension) {
-        for (y in 1:(x-1)) {
-          p[x, y] <- p[x, y] + scale_fill_brewer(palette = fill_brewer)
+    for (x in 2:dimension) {
+      for (y in 1:(x - 1)) {
+        if (!is.null(fill_brewer)) {
+          p[x, y] <- p[x, y] + ggplot2::scale_fill_brewer(palette = fill_brewer)
         }
-      }
-    }
-    
-    if (!is.null(color_brewer)) {
-      for (x in 2:dimension) {
-        for (y in 1:(x-1)) {
-          p[x, y] <- p[x, y] + scale_color_brewer(palette = color_brewer)
+        if (!is.null(color_brewer)) {
+          p[x, y] <- p[x, y] + ggplot2::scale_color_brewer(palette = color_brewer)
         }
-      }
-    }
-    
-    if ((!is.null(col_size)) && (!is.null(size_manual))) {
-      check_aes_length(label_scheme_sub, col_size, "size_manual", size_manual)
-      
-      for (x in 2:dimension) {
-        for (y in 1:(x-1)) {
-          p[x, y] <- p[x, y] + scale_size_manual(values = size_manual)
+        if (!is.null(col_size) && !is.null(size_manual)) {
+          check_aes_length(label_scheme_sub, col_size, "size_manual", size_manual)
+          p[x, y] <- p[x, y] + ggplot2::scale_size_manual(values = size_manual)
         }
-      }
-    }
-    
-    if ((!is.null(col_shape)) && (!is.null(shape_manual))) {
-      check_aes_length(label_scheme_sub, col_shape, "shape_manual", shape_manual)
-      
-      for (x in 2:dimension) {
-        for (y in 1:(x-1)) {
-          p[x, y] <- p[x, y] + scale_shape_manual(values = shape_manual)
+        if (!is.null(col_shape) && !is.null(shape_manual)) {
+          check_aes_length(label_scheme_sub, col_shape, "shape_manual", shape_manual)
+          p[x, y] <- p[x, y] + ggplot2::scale_shape_manual(values = shape_manual)
         }
-      }
-    }
-    
-    if ((!is.null(col_alpha)) && (!is.null(alpha_manual))) {
-      check_aes_length(label_scheme_sub, col_alpha, "alpha_manual", alpha_manual)
-      
-      for (x in 2:dimension) {
-        for (y in 1:(x-1)) {
-          p[x, y] <- p[x, y] + scale_shape_manual(values = alpha_manual)
+        if (!is.null(col_alpha) && !is.null(alpha_manual)) {
+          check_aes_length(label_scheme_sub, col_alpha, "alpha_manual", alpha_manual)
+          p[x, y] <- p[x, y] + ggplot2::scale_alpha_manual(values = alpha_manual)
         }
-      }
-    }
-    
-    if (show_ellipses) {
-      if (anyNA(label_scheme_sub[[col_group]])) {
-        warning("(Partial) NA aesthetics under column `", col_group, 
-                "` in expt_smry.xlsx",
-                call. = FALSE)
-      }
-      
-      for (x in 2:dimension) {
-        for (y in 1:(x-1)) {
-          p[x, y] <- p[x, y] + stat_ellipse(
+        if (isTRUE(show_ellipses) && ok_col_group) {
+          if (anyNA(label_scheme_sub[[col_group]])) {
+            warning("(Partial) NA aesthetics under column `", col_group, "` in expt_smry.xlsx", call. = FALSE)
+          }
+          p[x, y] <- p[x, y] + ggplot2::stat_ellipse(
             data = df,
-            aes(x = !!rlang::sym(paste("Coordinate", y, sep = ".")),
-                y = !!rlang::sym(paste("Coordinate", x, sep = ".")),
-                fill = !!rlang::sym(col_group)),
+            mapping = ggplot2::aes(
+              x = .data[[paste0("Coordinate.", y)]],
+              y = .data[[paste0("Coordinate.", x)]],
+              fill = .data[[col_group]]
+            ),
             geom = "polygon",
-            alpha = .4,
-            show.legend = FALSE,
+            alpha = 0.4,
+            show.legend = FALSE
           )
         }
       }
     }
-    
-  }
-  else {
-    p <- ggplot() +
-      rlang::eval_tidy(rlang::quo(geom_point(data = df, 
-                                             mapping = mapping_var, 
-                                             !!!fix_args))) +
-      coord_fixed()
+  } else {
+    p <- ggplot2::ggplot() +
+      rlang::eval_tidy(
+        rlang::quo(
+          ggplot2::geom_point(
+            data = df,
+            mapping = mapping_var,
+            !!!fix_args
+          )
+        )
+      ) +
+      ggplot2::coord_fixed()
     
     check_ggplot_aes(p)
     
-    if (show_ellipses) {
+    if (isTRUE(show_ellipses) && ok_col_group) {
       if (anyNA(label_scheme_sub[[col_group]])) {
-        warning("(Partial) NA aesthetics under column `", col_group, 
-                "` in expt_smry.xlsx")
+        warning("(Partial) NA aesthetics under column `", col_group, "` in expt_smry.xlsx", call. = FALSE)
       }
       
-      p <- p + stat_ellipse(
+      p <- p + ggplot2::stat_ellipse(
         data = df,
-        aes(x = Coordinate.1, y = Coordinate.2, fill = !!rlang::sym(col_group)),
+        mapping = ggplot2::aes(
+          x = .data[["Coordinate.1"]],
+          y = .data[["Coordinate.2"]],
+          fill = .data[[col_group]]
+        ),
         geom = "polygon",
-        alpha = .4,
-        show.legend = FALSE,
+        alpha = 0.4,
+        show.legend = FALSE
       )
     }
     
-    if (show_ids) {
-      p <- p +
-        geom_text(data = df,
-                  mapping = aes(x = Coordinate.1, y = Coordinate.2, 
-                                label = Sample_ID),
-                  color = "gray", size = 3)
+    if (isTRUE(show_ids)) {
+      p <- p + ggplot2::geom_text(
+        data = df,
+        mapping = ggplot2::aes(
+          x = .data[["Coordinate.1"]],
+          y = .data[["Coordinate.2"]],
+          label = .data[["Label"]]
+        ),
+        color = "gray",
+        size = 3
+      )
     }
     
-    p <- p + labs(title = "", x = col_labs[1], y = col_labs[2]) + theme
+    p <- p + ggplot2::labs(title = "", x = col_labs[1], y = col_labs[2]) + theme
     
-    if (length(fill_brewer)) p <- p + scale_fill_brewer(palette = fill_brewer)
-    if (length(color_brewer)) p <- p + scale_color_brewer(palette = color_brewer)
+    if (length(fill_brewer)) p <- p + ggplot2::scale_fill_brewer(palette = fill_brewer)
+    if (length(color_brewer)) p <- p + ggplot2::scale_color_brewer(palette = color_brewer)
     
-    if (length(col_size) && length(size_manual)) {
+    if (!is.null(col_size) && length(size_manual)) {
       check_aes_length(label_scheme_sub, col_size, "size_manual", size_manual)
-      p <- p + scale_size_manual(values = size_manual)
+      p <- p + ggplot2::scale_size_manual(values = size_manual)
     }
     
-    if (length(col_shape) && length(shape_manual)) {
+    if (!is.null(col_shape) && length(shape_manual)) {
       check_aes_length(label_scheme_sub, col_shape, "shape_manual", shape_manual)
-      p <- p + scale_shape_manual(values = shape_manual)
+      p <- p + ggplot2::scale_shape_manual(values = shape_manual)
     }
     
-    if (length(col_alpha) && length(alpha_manual)) {
+    if (!is.null(col_alpha) && length(alpha_manual)) {
       check_aes_length(label_scheme_sub, col_alpha, "alpha_manual", alpha_manual)
-      p <- p + scale_shape_manual(values = alpha_manual)
+      p <- p + ggplot2::scale_alpha_manual(values = alpha_manual)
     }
   }
   
   ggsave_dots <- set_ggsave_dots(dots, c("filename", "plot"))
-  rlang::eval_tidy(rlang::quo(
-    ggsave(filename = file.path(filepath, gg_imgname(filename)),
-           plot = p, !!!ggsave_dots)))
+  rlang::eval_tidy(
+    rlang::quo(
+      ggplot2::ggsave(
+        filename = file.path(filepath, gg_imgname(filename)),
+        plot = p,
+        !!!ggsave_dots
+      )
+    )
+  )
   
   invisible(df)
 }
 
 
-#' Plots EucDist
+#' Plot Sample-to-Sample Euclidean Distance Heatmap
+#'
+#' Computes pairwise sample distances via `scoreEucDist()` and renders a
+#' clustered distance heatmap with optional column annotations using
+#' `my_pheatmap()`.
+#'
+#' @param adjEucDist Logical; if `TRUE`, adjusts Euclidean distances in
+#'   `scoreEucDist()` (default `FALSE`).
+#' @param annot_cols Optional character vector of column names in metadata used
+#'   to build column annotations via `colAnnot()`.
+#' @param annot_colnames Optional character vector of display names replacing
+#'   `colnames(annotation_col)` when matching `annot_cols`.
+#' @param anal_type Character scalar identifying the analysis type (default
+#'   `"EucDist"`).
+#' @param ... Additional arguments including `filter_*` / `arrange_*`
+#'   expressions and `my_pheatmap()` / `pheatmap::pheatmap()` options.
 #'
 #' @inheritParams prnEucDist
 #' @inheritParams info_anal
 #' @inheritParams gspaTest
+#'
+#' @return Invisibly returns the result of `my_pheatmap()`.
 #' @import dplyr ggplot2 pheatmap
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-plotEucDist <- function (df = NULL, id = NULL, label_scheme_sub = NULL, adjEucDist = FALSE,
-                         scale_log2r = TRUE, complete_cases = FALSE,
-                         annot_cols, annot_colnames,
-                         filepath = NULL, filename = NULL, anal_type = "EucDist",
-                         ...) 
-{
-  stopifnot(vapply(c(scale_log2r, complete_cases, adjEucDist),
-                   rlang::is_logical, logical(1L)))
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @noRd
+plotEucDist <- function(
+    df = NULL, id = NULL, label_scheme_sub = NULL, adjEucDist = FALSE,
+    scale_log2r = TRUE, complete_cases = FALSE,
+    annot_cols = NULL, annot_colnames = NULL,
+    filepath = NULL, filename = NULL, anal_type = "EucDist",
+    ...) {
+  stopifnot(vapply(
+    list(scale_log2r, complete_cases, adjEucDist),
+    function(x) is.logical(x) && length(x) == 1L && !is.na(x),
+    logical(1L)
+  ))
   
-  if (!nrow(label_scheme_sub))
-    stop("Empty metadata.")
+  if (is.null(label_scheme_sub) || !nrow(label_scheme_sub)) {
+    stop("Empty metadata.", call. = FALSE)
+  }
   
-  if (complete_cases) 
+  if (is.null(df) || !is.data.frame(df)) {
+    stop("'df' must be a non-null data frame or tibble.", call. = FALSE)
+  }
+  
+  if (is.null(filename) || !nzchar(filename)) {
+    stop("'filename' is required for plotEucDist().", call. = FALSE)
+  }
+  
+  if (isTRUE(complete_cases)) {
     df <- my_complete_cases(df, scale_log2r, label_scheme_sub)
+  }
   
-  id <- rlang::enexpr(id)
+  id_expr <- rlang::enexpr(id)
   dots <- rlang::enexprs(...)
+  dot_names <- names(dots) %||% rep("", length(dots))
+  is_lang <- vapply(dots, is.language, logical(1L))
   
-  filter_dots <- dots %>% 
-    .[purrr::map_lgl(., is.language)] %>% 
-    .[grepl("^filter_", names(.))]
+  filter_dots <- dots[is_lang & grepl("^filter_", dot_names)]
+  arrange_dots <- dots[is_lang & grepl("^arrange_", dot_names)]
   
-  arrange_dots <- dots %>% 
-    .[purrr::map_lgl(., is.language)] %>% 
-    .[grepl("^arrange_", names(.))]
-  
-  dots <- dots %>% 
-    .[! . %in% c(filter_dots, arrange_dots)]
+  drop_names <- unique(c(names(filter_dots), names(arrange_dots)))
+  drop_names <- drop_names[nzchar(drop_names)]
+  if (length(drop_names)) {
+    dots <- dots[!names(dots) %in% drop_names]
+  }
   
   D <- df %>%
     filters_in_call(!!!filter_dots) %>%
     arrangers_in_call(!!!arrange_dots) %>%
     scoreEucDist(
-      id = !!id,
+      id = !!id_expr,
       label_scheme_sub = label_scheme_sub,
       anal_type = anal_type,
       scale_log2r = scale_log2r,
-      adjEucDist = adjEucDist, )
-  
-  fn_suffix <- gsub("^.*\\.([^.]*)$", "\\1", filename)
-  fn_prefix <- gsub("\\.[^.]*$", "", filename)
+      adjEucDist = adjEucDist
+    )
   
   stopifnot(is.matrix(D))
   
-  n_color <- 500
+  n_color <- 500L
   xmin <- 0
-  xmax <- ceiling(max(as.vector(D)))
-  x_margin <- xmax/10
-  color_breaks <- c(seq(xmin, x_margin, length = n_color/2)[1 : (n_color/2-1)],
-                    seq(x_margin, xmax, length = n_color/2)[2 : (n_color/2)])
+  xmax <- ceiling(max(as.vector(D), na.rm = TRUE))
+  x_margin <- xmax / 10
+  color_breaks <- c(
+    seq(xmin, x_margin, length.out = n_color / 2)[seq_len(n_color / 2 - 1L)],
+    seq(x_margin, xmax, length.out = n_color / 2)[2:(n_color / 2)]
+  )
   
   mypalette <- if (is.null(dots$color)) {
-    colorRampPalette(c("blue", "white", "red"))(n_color)
-  } 
-  else {
-    eval(dots$color, envir = rlang::caller_env())
+    grDevices::colorRampPalette(c("blue", "white", "red"))(n_color)
+  } else {
+    rlang::eval_tidy(dots$color, env = rlang::caller_env())
   }
   
   if (is.null(annot_cols)) {
     annotation_col <- NA
-  } 
-  else {
+  } else {
     annotation_col <- colAnnot(annot_cols = annot_cols, sample_ids = rownames(D))
-    idx <- which(annot_cols %in% colnames(annotation_col))
-    
-    annot_cols <- annot_cols[idx]
-    annot_colnames <- annot_colnames[idx]
-  }
-  
-  if (!is.null(annot_colnames) && length(annot_colnames) == length(annot_cols)) {
-    colnames(annotation_col) <- annot_colnames
+    if (is.data.frame(annotation_col) || is.matrix(annotation_col)) {
+      idx <- which(annot_cols %in% colnames(annotation_col))
+      annot_cols <- annot_cols[idx]
+      if (!is.null(annot_colnames) && length(annot_colnames) >= max(c(idx, 0L))) {
+        annot_colnames <- annot_colnames[idx]
+      }
+      if (!is.null(annot_colnames) && length(annot_colnames) == ncol(annotation_col)) {
+        colnames(annotation_col) <- annot_colnames
+      }
+    }
   }
   
   annotation_colors <- if (is.null(dots$annotation_colors)) {
     setHMColor(annotation_col)
-  } 
-  else if (is.na(dots$annotation_colors)) {
+  } else if (length(dots$annotation_colors) == 1L && is.na(dots$annotation_colors)) {
     NA
-  } 
-  else {
-    eval(dots$annotation_colors, envir = rlang::caller_env())
+  } else {
+    rlang::eval_tidy(dots$annotation_colors, env = rlang::caller_env())
   }
   
-  nm_idx <- names(dots) %in% c("mat", "filename", "annotation_col", "color",
-                               "annotation_colors", "breaks")
-  dots[nm_idx] <- NULL
+  reserved_dot_names <- c(
+    "mat", "filename", "annotation_col", "color",
+    "annotation_colors", "breaks"
+  )
+  dots <- dots[!names(dots) %in% reserved_dot_names]
   
   n_TMT_sets <- n_TMT_sets(label_scheme_sub)
   max_width <- 77
   
-  if (is.null(dots$width)) 
-    dots$width <- min(10*n_TMT_sets*1.2, max_width)
-  
-  if (dots$width >= max_width) {
-    message("The width for the graphic device is", dots$width, "inches or more.")
-    stop("Please consider a a smaller `cellwidth`.", call. = FALSE)
+  width_val <- if (is.null(dots$width)) {
+    min(10 * n_TMT_sets * 1.2, max_width)
+  } else {
+    rlang::eval_tidy(dots$width, env = rlang::caller_env())
   }
   
-  filename <- gg_imgname(filename)
+  dots$width <- width_val
   
-  my_pheatmap(
-    mat = D,
-    filename = file.path(filepath, filename),
-    annotation_col = annotation_col,
-    annotation_row = NA,
-    color = mypalette,
-    annotation_colors = annotation_colors,
-    breaks = color_breaks,
-    !!!dots
+  if (is.numeric(width_val) && width_val >= max_width) {
+    message("The width for the graphic device is ", width_val, " inches or more.")
+    stop("Please consider a smaller `cellwidth`.", call. = FALSE)
+  }
+  
+  out_file <- file.path(filepath, gg_imgname(filename))
+  
+  rlang::eval_tidy(
+    rlang::quo(
+      my_pheatmap(
+        mat = D,
+        filename = out_file,
+        annotation_col = annotation_col,
+        annotation_row = NA,
+        color = mypalette,
+        annotation_colors = annotation_colors,
+        breaks = color_breaks,
+        !!!dots
+      )
+    )
   )
 }
 
 
-#' Scores MDS
+#' Compute Multidimensional Scaling (MDS) Coordinates
 #'
-#' @param out_file A file path object to an output file.
+#' Prepares feature matrices via `prepDM()` and `prep_folded_tdata()`, computes
+#' sample distance matrices, runs classical (`stats::cmdscale()`) or Kruskal
+#' non-metric (`MASS::isoMDS()`) MDS, merges metadata, and writes the
+#' coordinate table to `out_file`.
+#'
+#' @param out_file Character path to the output tab-delimited file written via
+#'   `readr::write_tsv()`.
+#' @param dist_co Numeric distance threshold; pairwise feature differences
+#'   smaller than `dist_co` are masked before computing distances (default
+#'   `log2(1)`).
+#' @param adjEucDist Logical; if `TRUE` and `method == "euclidean"`, scales
+#'   cross-`TMT_Set` distances by `1 / sqrt(2)` (default `FALSE`).
+#' @param choice Character scalar selecting `"cmdscale"` or `"isoMDS"`
+#'   (default `"cmdscale"`).
+#' @param method Character scalar distance metric passed to `stats::dist()`
+#'   (default `"euclidean"`).
+#' @param p Numeric power parameter for Minkowski distance and `MASS::isoMDS()`
+#'   (default `2L`).
+#' @param k Integer number of MDS coordinates to retain (default `3L`).
+#' @param col_group Optional column name in metadata/data frame used for
+#'   grouping during folded data preparation.
+#' @param folds Integer number of folds passed to `prep_folded_tdata()`.
+#' @param ... Additional arguments forwarded to `stats::cmdscale()` or
+#'   `MASS::isoMDS()`.
+#'
 #' @inheritParams prnMDS
 #' @inheritParams info_anal
 #' @inheritParams gspaTest
-#' @import dplyr 
+#'
+#' @return A data frame of MDS coordinates combined with metadata via
+#'   `cmbn_meta()`, invisibly written to `out_file`.
+#' @import dplyr
 #' @importFrom MASS isoMDS
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-scoreMDS <- function (df, id, label_scheme_sub, anal_type, scale_log2r,
-                      center_features, scale_features,
-                      dist_co = log2(1), adjEucDist = FALSE, 
-                      choice = "cmdscale", 
-                      method = "euclidean",
-                      p = 2L, k = 3L, col_group, folds, out_file, ...) 
-{
+#' @importFrom magrittr %>% %T>% %$% %<>%
+scoreMDS <- function(
+    df, id, label_scheme_sub, anal_type, scale_log2r,
+    center_features, scale_features,
+    dist_co = log2(1), adjEucDist = FALSE,
+    choice = "cmdscale",
+    method = "euclidean",
+    p = 2L, k = 3L, col_group = NULL, folds = 1L, out_file = NULL, ...) {
   dots <- rlang::enexprs(...)
   
-  if (nrow(df) <= 50L) stop("Need more than 50 entries for MDS.")
+  if (is.null(df) || !is.data.frame(df) || nrow(df) <= 50L) {
+    stop("Need more than 50 entries for MDS.", call. = FALSE)
+  }
   
-  df <- prepDM(df = df, id = id, 
-               scale_log2r = scale_log2r,
-               sub_grp = label_scheme_sub$Sample_ID, 
-               anal_type = anal_type, 
-               rm_allna = TRUE) %>%
+  if (is.null(label_scheme_sub) || !nrow(label_scheme_sub)) {
+    stop("Empty metadata.", call. = FALSE)
+  }
+  
+  if (!is.numeric(dist_co) || length(dist_co) != 1L || is.na(dist_co) || dist_co < 0) {
+    stop("`dist_co` must be a single non-negative number.", call. = FALSE)
+  }
+  
+  choice <- match.arg(choice, choices = c("cmdscale", "isoMDS"))
+  
+  df <- prepDM(
+    df = df,
+    id = id,
+    scale_log2r = scale_log2r,
+    sub_grp = label_scheme_sub$Sample_ID,
+    anal_type = anal_type,
+    rm_allna = TRUE
+  ) %>%
     .$log2R
   
   nms <- names(df)
-  n_rows <- nrow(df)
   
-  label_scheme_sub <- label_scheme_sub %>% 
-    dplyr::filter(Sample_ID %in% nms)
+  label_scheme_sub <- label_scheme_sub %>%
+    dplyr::filter(.data[["Sample_ID"]] %in% nms)
   
   res <- prep_folded_tdata(df, folds, label_scheme_sub, col_group)
   df_t <- res$df_t
   ls_sub <- res$ls_sub
   rm(list = "res")
   
-  if (col_group %in% names(df_t)) {
-    df_t <- df_t %>% dplyr::select(-!!rlang::sym(col_group))
+  has_col_group <- is.character(col_group) &&
+    length(col_group) == 1L &&
+    !is.na(col_group) &&
+    nzchar(col_group) &&
+    col_group %in% names(df_t)
+  
+  if (has_col_group) {
+    df_t <- df_t %>% dplyr::select(-dplyr::all_of(col_group))
   }
   
   stopifnot(vapply(df_t, is.numeric, logical(1L)))
   
-  # `center_features` not affect `dist` but `scale` calculation
-  if (scale_features) {
-    df_t <- df_t %>% scale(center = center_features, scale = TRUE)
-  } 
-  else if (center_features) {
+  if (isTRUE(scale_features)) {
+    df_t <- df_t %>% scale(center = isTRUE(center_features), scale = TRUE)
+  } else if (isTRUE(center_features)) {
     message("Distance measures not affected by data centering.")
-    df_t <- df_t %>% sweep(., 2, colMeans(., na.rm = TRUE), "-")
+    df_t <- df_t %>% sweep(2L, colMeans(., na.rm = TRUE), "-")
   }
   
   if (dist_co > 0) {
     D <- local({
       len <- nrow(df_t)
-      D <- matrix(ncol = len, nrow = len)
-      colnames(D) <- rownames(D) <- rownames(df_t)
+      D_mat <- matrix(NA_real_, ncol = len, nrow = len)
+      colnames(D_mat) <- rownames(D_mat) <- rownames(df_t)
       
       for (i in seq_len(len)) {
-        for (j in 1:i) {
+        for (j in seq_len(i)) {
           x_i <- df_t[i, ]
           x_j <- df_t[j, ]
-          oks <- (abs(x_i - x_j) < dist_co)
+          oks <- !is.na(x_i) & !is.na(x_j) & (abs(x_i - x_j) < dist_co)
           
-          x_i[oks] <- x_j[oks] <- NA
-          x <- rbind(x_i, x_j)
+          x_i[oks] <- NA_real_
+          x_j[oks] <- NA_real_
           
-          D[j, i] <- D[i, j] <- 
-            dist(x = x, method = method, diag = TRUE, upper = TRUE, p = p) %>% 
-            `[`(1)
+          if (any(!is.na(x_i) & !is.na(x_j))) {
+            x <- rbind(x_i, x_j)
+            val <- stats::dist(
+              x = x,
+              method = method,
+              diag = TRUE,
+              upper = TRUE,
+              p = p
+            )[1L]
+            D_mat[j, i] <- D_mat[i, j] <- val
+          }
         }
         
-        D[i, i] <- 0
+        D_mat[i, i] <- 0
       }
       
-      invisible(D)
+      D_mat
     })
-  } 
-  else if (identical(dist_co, 0)) {
-    D <- as.matrix(dist(x = df_t, method = method, diag = TRUE, upper = TRUE, p = p))
-  } 
-  else {
-    stop("`dist_co` cannot be negative.", call. = FALSE)
+  } else if (identical(dist_co, 0)) {
+    D <- as.matrix(stats::dist(
+      x = df_t,
+      method = method,
+      diag = TRUE,
+      upper = TRUE,
+      p = p
+    ))
   }
   
   if (anyNA(D)) {
-    stop("Distance cannot be calculated between one or more sample pairs.\n", 
-         "Check entries under the column corresponding to `col_select` in metadata.", 
-         call. = FALSE)
+    stop(
+      "Distance cannot be calculated between one or more sample pairs.\n",
+      "Check entries under the column corresponding to `col_select` in metadata.",
+      call. = FALSE
+    )
   }
   
-  if (adjEucDist && method == "euclidean") {
+  if (isTRUE(adjEucDist) && identical(method, "euclidean")) {
     D <- local({
-      annotation_col <- colAnnot(annot_cols = c("TMT_Set"), sample_ids = nms) %>%
-        .[rep(seq_len(nrow(.)), folds), , drop = FALSE] %>%
-        `rownames<-`(paste(rep(nms, folds), rep(seq_len(folds), each = length(nms)), 
-                           sep = "."))
-      
-      for (i in 1:ncol(D)) {
-        for (j in 1:ncol(D)) {
-          if (annotation_col$TMT_Set[i] != annotation_col$TMT_Set[j])
-            D[i, j] <- D[i, j]/sqrt(2)
+      annot_df <- colAnnot(annot_cols = "TMT_Set", sample_ids = nms)
+      if (is.data.frame(annot_df) && "TMT_Set" %in% names(annot_df) && nrow(annot_df) > 0L) {
+        expanded_annot <- annot_df[rep(seq_len(nrow(annot_df)), length.out = ncol(D)), , drop = FALSE]
+        tmt_sets <- expanded_annot[["TMT_Set"]]
+        for (i in seq_len(ncol(D))) {
+          for (j in seq_len(ncol(D))) {
+            if (!is.na(tmt_sets[i]) && !is.na(tmt_sets[j]) && !identical(tmt_sets[i], tmt_sets[j])) {
+              D[i, j] <- D[i, j] / sqrt(2)
+            }
+          }
         }
       }
-      
       D
     })
   }
   
-  if (choice == "cmdscale") {
-    cmdscale_dots <- dots %>% .[names(.) %in% c("eig", "add", "x.ret", "list.")]
+  if (identical(choice, "cmdscale")) {
+    cmdscale_dots <- dots[names(dots) %in% c("eig", "add", "x.ret", "list.")]
     cmdscale_dots$list. <- TRUE
     
-    df_mds <- rlang::expr(stats::cmdscale(d = !!D, k = !!k, !!!cmdscale_dots)) %>%
-      rlang::eval_bare(env = caller_env()) %>%
-      .$points %>%
-      data.frame()
-  } 
-  else if (choice == "isoMDS") {
-    isomds_dots <- dots %>% .[names(.) %in% c("y", "maxit", "trace", "tol")]
+    mds_res <- rlang::eval_tidy(
+      rlang::quo(stats::cmdscale(d = D, k = k, !!!cmdscale_dots))
+    )
+    df_mds <- as.data.frame(mds_res$points)
+  } else {
+    isomds_dots <- dots[names(dots) %in% c("y", "maxit", "trace", "tol")]
     isomds_dots$y <- NULL
     
-    df_mds <- rlang::expr(MASS::isoMDS(d = !!D, k = !!k, p = !!p, !!!isomds_dots)) %>%
-      rlang::eval_bare(env = caller_env()) %>%
-      .$points %>%
-      data.frame()
-  } 
-  else {
-    stop("Unknown choice = ", choice, call. = FALSE)
+    mds_res <- rlang::eval_tidy(
+      rlang::quo(MASS::isoMDS(d = D, k = k, p = p, !!!isomds_dots))
+    )
+    df_mds <- as.data.frame(mds_res$points)
   }
   
-  df_mds %>%
-    `colnames<-`(paste("Coordinate", 1:k, sep = ".")) %>%
+  out_df <- df_mds %>%
+    `colnames<-`(paste0("Coordinate.", seq_len(ncol(.)))) %>%
     tibble::rownames_to_column("Sample_ID") %>%
     dplyr::select(which(not_all_zero(.))) %>%
-    `rownames<-`(NULL) %>% 
+    `rownames<-`(NULL) %>%
     tibble::column_to_rownames(var = "Sample_ID") %>%
-    cmbn_meta(ls_sub) %T>%
-    readr::write_tsv(out_file)
+    cmbn_meta(ls_sub)
+  
+  if (!is.null(out_file) && nzchar(out_file)) {
+    dir.create(dirname(out_file), recursive = TRUE, showWarnings = FALSE)
+    readr::write_tsv(out_df, out_file)
+  }
+  
+  out_df
 }
 
 
-#' Prepares folded, transposed data
+#' Prepares Folded, Transposed Feature Matrices
 #'
-#' @param df Input data frame
-#' @param label_scheme_sub Metadata for data subset
+#' Transposes feature-by-sample matrices into sample-by-feature tables,
+#' optionally splitting features across `folds` resampling folds and attaching
+#' group metadata for downstream ordination (such as MDS or LDA).
+#'
+#' @param df Input data frame or matrix with features in rows and samples in
+#'   columns.
+#' @param label_scheme_sub Metadata data frame containing `Sample_ID` and the
+#'   grouping column specified by `col_group`.
+#' @param col_group Optional single column name in `label_scheme_sub` used to
+#'   attach group labels to the transposed table.
+#' @param folds Positive integer number of folds (default `1L`).
+#'
 #' @inheritParams prnPCA
 #' @inheritParams anal_pepNMF
-#' @import dplyr 
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-prep_folded_tdata <- function (df, folds, label_scheme_sub, col_group) 
-{
-  nms <- names(df)
+#'
+#' @return Invisibly returns a list with elements `df_t` (transposed data
+#'   frame with optional group column and row names `nms_smpl`) and `ls_sub`
+#'   (aligned metadata subset).
+#' @import dplyr
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @noRd
+prep_folded_tdata <- function(df, folds = 1L, label_scheme_sub, col_group = NULL) {
+  if (is.null(df) || (!is.data.frame(df) && !is.matrix(df))) {
+    stop("'df' must be a data frame or matrix.", call. = FALSE)
+  }
+  
+  if (!is.numeric(folds) || length(folds) != 1L || is.na(folds) || folds < 1) {
+    stop("'folds' must be a single number greater than or equal to 1.", call. = FALSE)
+  }
+  folds <- as.integer(folds)
+  
+  if (is.null(label_scheme_sub) || !is.data.frame(label_scheme_sub) || !nrow(label_scheme_sub)) {
+    stop("'label_scheme_sub' must be a non-empty data frame.", call. = FALSE)
+  }
+  
+  if (!"Sample_ID" %in% names(label_scheme_sub)) {
+    stop("'label_scheme_sub' must contain a 'Sample_ID' column.", call. = FALSE)
+  }
+  
+  nms <- colnames(df)
+  if (is.null(nms) || !length(nms)) {
+    nms <- names(df)
+  }
   n_rows <- nrow(df)
-
-  if (folds == 1) {
-    nms_feat <- rownames(df)
+  
+  if (folds == 1L) {
     nms_smpl <- nms
     ls_sub <- label_scheme_sub
-    df_t <- df %>% t()
-  } 
-  else {
-    n_feats <- floor(n_rows/folds)
-    nms_feat <- paste("x", seq_len(n_feats), sep = ".")
-    nms_smpl <- paste(rep(nms, folds), rep(seq_len(folds), each = length(nms)), sep = ".")
+    df_t <- t(df)
+  } else {
+    n_feats <- floor(n_rows / folds)
+    if (n_feats < 1L) {
+      stop("Not enough rows in 'df' (", n_rows, ") for ", folds, " folds.", call. = FALSE)
+    }
     
-    ls_sub <- label_scheme_sub %>%
-      .[rep(seq_len(nrow(.)), folds), , drop = FALSE] %>%
-      dplyr::mutate(Sample_ID = nms_smpl)
-
-    df_t <- purrr::map(seq_len(folds), ~ {
-      df[sample(n_rows, n_feats, replace = FALSE), ] %>%
-        `rownames<-`(nms_feat) %>%
-        t()
-    }) %>% do.call(rbind, .)
+    nms_feat <- paste0("x.", seq_len(n_feats))
+    nms_smpl <- paste(
+      rep(nms, times = folds),
+      rep(seq_len(folds), each = length(nms)),
+      sep = "."
+    )
+    
+    ls_sub <- label_scheme_sub[rep(seq_len(nrow(label_scheme_sub)), times = folds), , drop = FALSE]
+    ls_sub$Sample_ID <- nms_smpl
+    
+    df_t <- purrr::map(seq_len(folds), function(fold_idx) {
+      sampled_idx <- sample.int(n_rows, size = n_feats, replace = FALSE)
+      sub_mat <- df[sampled_idx, , drop = FALSE]
+      rownames(sub_mat) <- nms_feat
+      t(sub_mat)
+    }) %>%
+      do.call(rbind, .)
   }
-
-  # need col_group column for LDA
-  df_t <- df_t %>%
-    data.frame(check.names = FALSE) %>%
-
-    dplyr::mutate(Sample_ID = rep(nms, folds)) %>%
-    dplyr::left_join(label_scheme_sub %>% 
-                       dplyr::select(Sample_ID, !!rlang::sym(col_group)), 
-                     by = "Sample_ID") %>%
-    dplyr::select(-Sample_ID) %>%
-
-    `rownames<-`(nms_smpl)
-
-  invisible(list(df_t = df_t, ls_sub = ls_sub))
+  
+  out_df <- as.data.frame(df_t, check.names = FALSE)
+  out_df$Sample_ID <- rep(nms, times = folds)
+  
+  has_col_group <- is.character(col_group) &&
+    length(col_group) == 1L &&
+    !is.na(col_group) &&
+    nzchar(col_group) &&
+    col_group != "." &&
+    col_group %in% names(label_scheme_sub)
+  
+  if (has_col_group) {
+    meta_grp <- label_scheme_sub %>%
+      dplyr::select(dplyr::all_of(c("Sample_ID", col_group))) %>%
+      dplyr::distinct(.data[["Sample_ID"]], .keep_all = TRUE)
+    
+    out_df <- out_df %>%
+      dplyr::left_join(meta_grp, by = "Sample_ID")
+  }
+  
+  out_df <- out_df %>%
+    dplyr::select(-dplyr::all_of("Sample_ID"))
+  
+  if (length(nms_smpl) == nrow(out_df)) {
+    rownames(out_df) <- nms_smpl
+  }
+  
+  invisible(list(df_t = out_df, ls_sub = ls_sub))
 }
 
 
-#' Scores Euclidean distance
+#' Scores Pairwise Euclidean Distances Across Samples
+#'
+#' Prepares feature intensities via `prepDM()`, computes pairwise Euclidean
+#' distances across samples with `stats::dist()`, and optionally adjusts
+#' cross-`TMT_Set` distances when `adjEucDist = TRUE`.
+#'
+#' @param df Input data frame containing quantitative feature columns and
+#'   identifier columns.
+#' @param id Feature identifier column name or symbol passed to `prepDM()`.
+#' @param label_scheme_sub Sample metadata data frame containing `Sample_ID`
+#'   (and `TMT_Set` when `adjEucDist = TRUE`).
+#' @param anal_type Character scalar identifying the analysis type passed to
+#'   `prepDM()`.
+#' @param scale_log2r Logical; controls `log2` ratio scaling in `prepDM()`.
+#' @param adjEucDist Logical; if `TRUE`, scales distances between samples from
+#'   different `TMT_Set` groups by `1 / sqrt(2)` (default `FALSE`).
+#' @param ... Additional arguments reserved for callers.
 #'
 #' @inheritParams prnEucDist
 #' @inheritParams info_anal
 #' @inheritParams gspaTest
-#' @import dplyr 
-#' @importFrom MASS isoMDS
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-scoreEucDist <- function (df, id, label_scheme_sub, anal_type, 
-                          scale_log2r, adjEucDist = FALSE, ...) 
-{
-  dots <- rlang::enexprs(...)
-  id <- rlang::as_string(rlang::enexpr(id))
-
-  if (nrow(df) <= 50L)
-    stop("Need more than 50 entries for distance calculations.")
+#'
+#' @return Invisibly returns a square numeric `matrix` of pairwise sample
+#'   Euclidean distances.
+#' @import dplyr
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @noRd
+scoreEucDist <- function(
+    df, id, label_scheme_sub, anal_type,
+    scale_log2r, adjEucDist = FALSE, ...) {
+  if (is.null(df) || !is.data.frame(df) || nrow(df) <= 50L) {
+    stop("Need more than 50 entries for distance calculations.", call. = FALSE)
+  }
   
-  df <- prepDM(df = df, id = !!id, scale_log2r = scale_log2r,
-               sub_grp = label_scheme_sub$Sample_ID, anal_type = anal_type, 
-               rm_allna = TRUE) %>%
-    .$log2R
-
-  D <- dist(t(df), method = "euclidean", diag = TRUE, upper = TRUE)
+  if (is.null(label_scheme_sub) || !is.data.frame(label_scheme_sub) || !nrow(label_scheme_sub)) {
+    stop("Empty metadata.", call. = FALSE)
+  }
   
-  if (anyNA(D)) 
-    stop("Distance cannot be calculated for one more sample pairs.")
-
-  D <- as.matrix(D)
-
-  if (adjEucDist) {
+  if (!"Sample_ID" %in% names(label_scheme_sub)) {
+    stop("Metadata must contain a 'Sample_ID' column.", call. = FALSE)
+  }
+  
+  id_expr <- rlang::enexpr(id)
+  id_val <- if (is.null(id_expr)) {
+    NULL
+  } else if (is.character(id_expr) && length(id_expr) == 1L) {
+    id_expr
+  } else if (is.symbol(id_expr)) {
+    rlang::as_string(id_expr)
+  } else {
+    rlang::as_string(rlang::eval_tidy(id_expr))
+  }
+  
+  dm_out <- prepDM(
+    df = df,
+    id = id_val,
+    scale_log2r = scale_log2r,
+    sub_grp = label_scheme_sub$Sample_ID,
+    anal_type = anal_type,
+    rm_allna = TRUE
+  )
+  
+  mat_log2r <- dm_out$log2R
+  if (is.null(mat_log2r) || ncol(mat_log2r) < 2L) {
+    stop("At least two samples are required for distance calculations.", call. = FALSE)
+  }
+  
+  d_obj <- stats::dist(t(mat_log2r), method = "euclidean", diag = TRUE, upper = TRUE)
+  
+  if (anyNA(d_obj)) {
+    stop("Distance cannot be calculated for one or more sample pairs.", call. = FALSE)
+  }
+  
+  D <- as.matrix(d_obj)
+  
+  if (isTRUE(adjEucDist)) {
     D <- local({
-      annotation_col <- colAnnot(annot_cols = c("TMT_Set"), colnames(D))
-
-      for (i in 1:ncol(D)) {
-        for (j in 1:ncol(D)) {
-          if (annotation_col$TMT_Set[i] != annotation_col$TMT_Set[j])
-            D[i, j] <- D[i, j]/sqrt(2)
+      annot_df <- colAnnot(annot_cols = "TMT_Set", sample_ids = colnames(D))
+      if (
+        is.data.frame(annot_df) &&
+        "TMT_Set" %in% names(annot_df) &&
+        nrow(annot_df) == ncol(D)
+      ) {
+        tmt_sets <- annot_df[["TMT_Set"]]
+        for (i in seq_len(ncol(D))) {
+          for (j in seq_len(ncol(D))) {
+            if (!is.na(tmt_sets[i]) && !is.na(tmt_sets[j]) && !identical(tmt_sets[i], tmt_sets[j])) {
+              D[i, j] <- D[i, j] / sqrt(2)
+            }
+          }
         }
       }
-
       D
     })
   }
-
+  
   invisible(D)
 }
 
 
-#'MDS plots
+#' MDS Plots for Peptide Log2 Fold Changes
 #'
-#'\code{pepMDS} visualizes the multidimensional scaling (MDS) of peptide \code{log2FC}.
+#' `pepMDS` visualizes the multidimensional scaling (MDS) of peptide
+#' `log2FC` / log2 ratios via `info_anal()` and `plotMDS()`.
 #'
-#'@rdname prnMDS
+#' @rdname prnMDS
 #'
-#'@import purrr
-#'@export
-pepMDS <- function (dat_dir = NULL, 
-                    col_select = NULL, col_group = NULL, col_order = NULL, 
-                    col_color = NULL, col_fill = NULL, col_shape = NULL, 
-                    col_size = NULL, col_alpha = NULL, color_brewer = NULL, 
-                    fill_brewer = NULL,size_manual = NULL, shape_manual = NULL, 
-                    alpha_manual = NULL, choice = c("cmdscale", "isoMDS"), 
-                    scale_log2r = TRUE, complete_cases = FALSE, impute_na = FALSE,
-                    dist_co = log2(1), adjEucDist = FALSE, 
-                    method = "euclidean", p = 2, k = 3, dimension = 2, folds = 1,
-                    center_features = TRUE, scale_features = TRUE,
-                    show_ids = TRUE, show_ellipses = FALSE,
-                    df = NULL, filepath = NULL, filename = NULL,
-                    theme = NULL, ...) 
-{
-  if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
-  if (is.null(filepath)) filepath <- file.path(dat_dir, "Peptide", "MDS")
-
-  old_opts <- options()
+#' @import purrr
+#' @export
+pepMDS <- function(
+    dat_dir = NULL,
+    col_select = NULL, col_group = NULL, col_order = NULL,
+    col_color = NULL, col_fill = NULL, col_shape = NULL,
+    col_size = NULL, col_alpha = NULL, color_brewer = NULL,
+    fill_brewer = NULL, size_manual = NULL, shape_manual = NULL,
+    alpha_manual = NULL, choice = c("cmdscale", "isoMDS"),
+    scale_log2r = TRUE, complete_cases = FALSE, impute_na = FALSE,
+    dist_co = log2(1), adjEucDist = FALSE,
+    method = "euclidean", p = 2, k = 3, dimension = 2, folds = 1,
+    center_features = TRUE, scale_features = TRUE,
+    show_ids = TRUE, show_ellipses = FALSE,
+    df = NULL, filepath = NULL, filename = NULL,
+    theme = NULL, ...) {
+  if (is.null(dat_dir)) {
+    dat_dir <- get_gl_dat_dir()
+  }
+  
+  if (is.null(filepath)) {
+    filepath <- file.path(dat_dir, "Peptide", "MDS")
+  }
+  
+  old_warn <- getOption("warn")
+  old_partial <- getOption("warnPartialMatchArgs")
   options(warn = 1L, warnPartialMatchArgs = TRUE)
-  on.exit(options(old_opts), add = TRUE)
+  on.exit(options(warn = old_warn, warnPartialMatchArgs = old_partial), add = TRUE)
   
   check_dots(c("id", "df2", "anal_type"), ...)
-  check_depreciated_args(list(c("classical", "choice")), ...)
+  check_deprecated_args(list(c("classical", "choice")), ...)
   
-  purrr::walk2(formals(pepMDS)[["choice"]] %>% eval(), 
-               list(c("d", "k"), c("d", "k", "p")), 
-               ~ check_formalArgs("pepMDS", .x, .y))
+  purrr::walk2(
+    eval(formals(pepMDS)[["choice"]]),
+    list(c("d", "k"), c("d", "k", "p")),
+    ~ check_formalArgs("pepMDS", .x, .y)
+  )
   
   check_formalArgs("pepMDS", "dist", c("method", "p"))
-
+  
   choice <- match.arg(choice)
-
+  
   id <- tryCatch(
-    match_call_arg("normPSM", "group_psm_by"), error = function(e) "pep_seq_mod")
-  stopifnot(id %in% c("pep_seq", "pep_seq_mod"), length(id) == 1L)
+    match_call_arg("normPSM", "group_psm_by"),
+    error = function(e) "pep_seq_mod"
+  )
+  stopifnot(length(id) == 1L, id %in% c("pep_seq", "pep_seq_mod"))
   scale_log2r <- match_logi_gv("scale_log2r", scale_log2r)
   
   dir.create(file.path(filepath, "log"), recursive = TRUE, showWarnings = FALSE)
   
   reload_expts()
-
-  info_anal(id = id,
-            col_select = col_select, 
-            col_group  = col_group,
-            col_order  = col_order,
-            col_color  = col_color, 
-            col_fill   = col_fill,
-            col_shape  = col_shape, 
-            col_size   = col_size, 
-            col_alpha  = col_alpha,
-            color_brewer = color_brewer, 
-            fill_brewer  = fill_brewer,
-            size_manual  = size_manual, 
-            shape_manual = shape_manual, 
-            alpha_manual = alpha_manual,
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na,
-            df = df, 
-            df2 = NULL, 
-            filepath = filepath, 
-            filename = filename,
-            anal_type = "MDS")(
-              choice = choice, 
-              dist_co = dist_co, 
-              adjEucDist = adjEucDist, 
-              method = method,
-              p = p, 
-              k = k, 
-              dimension = dimension, 
-              folds = folds, 
-              show_ids = show_ids,
-              show_ellipses = show_ellipses, 
-              center_features = center_features,
-              scale_features = scale_features,
-              theme = theme, ...)
-
+  
+  runner <- info_anal(
+    id = id,
+    col_select = col_select,
+    col_group = col_group,
+    col_order = col_order,
+    col_color = col_color,
+    col_fill = col_fill,
+    col_shape = col_shape,
+    col_size = col_size,
+    col_alpha = col_alpha,
+    color_brewer = color_brewer,
+    fill_brewer = fill_brewer,
+    size_manual = size_manual,
+    shape_manual = shape_manual,
+    alpha_manual = alpha_manual,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = impute_na,
+    df = df,
+    df2 = NULL,
+    filepath = filepath,
+    filename = filename,
+    anal_type = "MDS"
+  )
+  
+  if (!is.function(runner)) {
+    return(invisible(runner))
+  }
+  
+  runner(
+    choice = choice,
+    dist_co = dist_co,
+    adjEucDist = adjEucDist,
+    method = method,
+    p = p,
+    k = k,
+    dimension = dimension,
+    folds = folds,
+    show_ids = show_ids,
+    show_ellipses = show_ellipses,
+    center_features = center_features,
+    scale_features = scale_features,
+    theme = theme,
+    ...
+  )
 }
 
 
-#'MDS plots
+#' MDS Plots for Protein Log2 Fold Changes
 #'
-#'\code{prnMDS} visualizes the multidimensional scaling (MDS) of protein
-#'\code{log2FC}.
+#' `prnMDS` computes and visualizes multidimensional scaling (MDS) of protein
+#' `log2FC` / log2 ratios via `info_anal()` and `plotMDS()`.
 #'
-#'An Euclidean distance matrix of \code{log2FC} is returned by
-#'\code{\link[stats]{dist}}, followed by a metric
-#'(\code{\link[stats]{cmdscale}}) or non-metric (\code{\link[MASS]{isoMDS}})
-#'MDS. The default is metric MDS with the input dissimilarities being euclidean
-#'distances. Note that the \code{center_features} alone will not affect the
-#'results of \code{\link[stats]{dist}}; it together with \code{scale_features}
-#'will be passed to \code{\link[base]{scale}}.
+#' A distance matrix of feature intensities or fold changes is computed via
+#' `stats::dist()`, followed by metric (`stats::cmdscale()`) or non-metric
+#' (`MASS::isoMDS()`) MDS. Note that `center_features` alone does not alter
+#' `stats::dist()` distances; together with `scale_features`, it controls
+#' `base::scale()` preprocessing.
 #'
-#'@inheritParams  prnHist
-#'@inheritParams prnHM
-#'@inheritParams anal_prnNMF
-#'@param col_color Character string to a column key in \code{expt_smry.xlsx}.
-#'  Values under which will be used for the \code{color} aesthetics in plots. At
-#'  the NULL default, the column key \code{Color} will be used. If NA, bypasses
-#'  the aesthetics (a means to bypass the look-up of column \code{Color} and
-#'  handle duplication in aesthetics).
-#'@param  col_fill Character string to a column key in \code{expt_smry.xlsx}.
-#'  Values under which will be used for the \code{fill} aesthetics in plots. At
-#'  the NULL default, the column key \code{Fill} will be used. If NA, bypasses
-#'  the aesthetics (a means to bypass the look-up of column \code{Fill} and
-#'  handle duplication in aesthetics).
-#'@param col_shape Character string to a column key in \code{expt_smry.xlsx}.
-#'  Values under which will be used for the \code{shape} aesthetics in plots. At
-#'  the NULL default, the column key \code{Shape} will be used. If NA, bypasses
-#'  the aesthetics (a means to bypass the look-up of column \code{Shape} and
-#'  handle duplication in aesthetics).
-#'@param col_size Character string to a column key in \code{expt_smry.xlsx}.
-#'  Values under which will be used for the \code{size} aesthetics in plots. At
-#'  the NULL default, the column key \code{Size} will be used. If NA, bypasses
-#'  the aesthetics (a means to bypass the look-up of column \code{Size} and
-#'  handle duplication in aesthetics).
-#'@param col_alpha Character string to a column key in \code{expt_smry.xlsx}.
-#'  Values under which will be used for the \code{alpha} (transparency)
-#'  aesthetics in plots. At the NULL default, the column key \code{Alpha} will
-#'  be used. If NA, bypasses the aesthetics (a means to bypass the look-up of
-#'  column \code{Alpha} and handle duplication in aesthetics).
-#'@param color_brewer Character string to the name of a color brewer for use in
-#'  \href{https://ggplot2.tidyverse.org/reference/scale_brewer.html}{ggplot2::scale_color_brewer},
-#'   i.e., \code{color_brewer = Set1}. At the NULL default, the setting in
-#'  \code{ggplot2} will be used.
-#'@param fill_brewer Character string to the name of a color brewer for use in
-#'  \href{https://ggplot2.tidyverse.org/reference/scale_brewer.html}{ggplot2::scale_fill_brewer},
-#'   i.e., \code{fill_brewer = Spectral}. At the NULL default, the setting in
-#'  \code{ggplot2} will be used.
-#'@param size_manual Numeric vector to the scale of sizes for use in
-#'  \href{https://ggplot2.tidyverse.org/reference/scale_manual.html}{ggplot2::scale_size_manual},
-#'   i.e., \code{size_manual = c(8, 12)}. At the NULL default, the setting in
-#'  \code{ggplot2} will be used.
-#'@param shape_manual Numeric vector to the scale of shape IDs for use in
-#'  \href{https://ggplot2.tidyverse.org/reference/scale_manual.html}{ggplot2::scale_shape_manual},
-#'   i.e., \code{shape_manual = c(5, 15)}. At the NULL default, the setting in
-#'  \code{ggplot2} will be used.
-#'@param alpha_manual Numeric vector to the scale of transparency of objects for
-#'  use in
-#'  \href{https://ggplot2.tidyverse.org/reference/scale_manual.html}{ggplot2::scale_alpha_manual}
-#'   , i.e., \code{alpha_manual = c(.5, .9)}. At the NULL default, the setting
-#'  in \code{ggplot2} will be used.
-#'@param adjEucDist Logical; if TRUE, adjusts the inter-plex \code{Euclidean}
-#'  distance by \eqn{1/sqrt(2)} at \code{method = "euclidean"}. The option
-#'  \code{adjEucDist = TRUE} may be suitable when \code{reference samples} from
-#'  each TMT plex undergo approximately the same sample handling process as the
-#'  samples of interest. For instance, \code{reference samples} were split at
-#'  the levels of protein lysates. Typically, \code{adjEucDist = FALSE} if
-#'  \code{reference samples} were split near the end of a sample handling
-#'  process, for instance, at the stages immediately before or after TMT
-#'  labeling. Also see online
-#'  \href{https://github.com/qzhang503/proteoQ}{README, section MDS} for a brief
-#'  reasoning.
-#'@param method Character string; the distance measure in one of c("euclidean",
-#'  "maximum", "manhattan", "canberra", "binary") for \code{\link[stats]{dist}}.
-#'  The default method is "euclidean".
-#'@param p Numeric; The power of the Minkowski distance in
-#'  \code{\link[stats]{dist}}. The default is 2.
-#'@param k Numeric; The desired dimension for the solution passed to
-#'  \code{\link[stats]{cmdscale}}. The default is 3.
-#'@param dimension Numeric; The desired dimension for pairwise visualization.
-#'  The default is 2.
-#'@param dist_co Numeric; The cut-off in the absolute distance measured by
-#'  \eqn{d = abs(x_i - x_j)}. Data pairs, \eqn{x_i} and \eqn{x_j}, with
-#'  corresponding \eqn{d} smaller than \code{dist_co} will be excluded from
-#'  distance calculations by \link[stats]{dist}. The default is no distance
-#'  cut-off at \eqn{dist_co = log2(1)}.
-#'@param show_ids Logical; if TRUE, shows the sample IDs in \code{MDS/PCA}
-#'  plots. The default is TRUE.
-#'@param show_ellipses Logical; if TRUE, shows the ellipses by sample groups
-#'  according to \code{col_group}. The default is FALSE.
-#'@param choice Character string; the MDS method in \code{c("cmdscale",
-#'  "isoMDS")}. The default is "cmdscale".
-#'@inheritParams prnPCA
-#'@param ... \code{filter_}: Variable argument statements for the row filtration
-#'  against data in a primary file linked to \code{df}. See also
-#'  \code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-#'  Additional parameters for \code{ggsave}: \cr \code{width}, the width of
-#'  plot; \cr \code{height}, the height of plot \cr \code{...}
-#'@seealso \emph{Metadata} \cr \code{\link{load_expts}} for metadata preparation
-#'  and a reduced working example in data normalization \cr
+#' @param adjEucDist Logical; if `TRUE`, scales inter-plex Euclidean distances
+#'   by `1 / sqrt(2)` when `method = "euclidean"`. Default is `FALSE`.
+#' @param method Character string specifying the distance metric for
+#'   `stats::dist()`, one of `"euclidean"`, `"maximum"`, `"manhattan"`,
+#'   `"canberra"`, or `"binary"`. Default is `"euclidean"`.
+#' @param p Numeric power parameter for Minkowski distance in `stats::dist()`.
+#'   Default is `2`.
+#' @param k Numeric dimension count passed to `stats::cmdscale()` or
+#'   `MASS::isoMDS()`. Default is `3`.
+#' @param dimension Numeric dimension count for pairwise plotting. Default is
+#'   `2`.
+#' @param dist_co Numeric distance cutoff; feature pairs with absolute difference
+#'   less than `dist_co` are excluded prior to distance calculation. Default is
+#'   `log2(1)`.
+#' @param show_ids Logical; if `TRUE`, displays sample IDs on MDS plots.
+#'   Default is `TRUE`.
+#' @param show_ellipses Logical; if `TRUE`, draws group ellipses according to
+#'   `col_group`. Default is `FALSE`.
+#' @param choice Character string selecting `"cmdscale"` or `"isoMDS"`.
+#'   Default is `"cmdscale"`.
+#' @param ... `filter_` expressions for row filtering against primary data, plus
+#'   `ggplot2::ggsave()` parameters such as `width` and `height`.
 #'
-#'  \emph{Data normalization} \cr \code{\link{normPSM}} for extended examples in
-#'  PSM data normalization \cr \code{\link{PSM2Pep}} for extended examples in
-#'  PSM to peptide summarization \cr \code{\link{mergePep}} for extended
-#'  examples in peptide data merging \cr \code{\link{standPep}} for extended
-#'  examples in peptide data normalization \cr \code{\link{Pep2Prn}} for
-#'  extended examples in peptide to protein summarization \cr
-#'  \code{\link{standPrn}} for extended examples in protein data normalization.
-#'  \cr \code{\link{purgePSM}} and \code{\link{purgePep}} for extended examples
-#'  in data purging \cr \code{\link{pepHist}} and \code{\link{prnHist}} for
-#'  extended examples in histogram visualization. \cr \code{\link{extract_raws}}
-#'  and \code{\link{extract_psm_raws}} for extracting MS file names \cr
+#' @inheritParams prnHist
+#' @inheritParams prnHM
+#' @inheritParams anal_prnNMF
+#' @inheritParams prnPCA
 #'
-#'  \emph{Variable arguments of `filter_...`} \cr \code{\link{contain_str}},
-#'  \code{\link{contain_chars_in}}, \code{\link{not_contain_str}},
-#'  \code{\link{not_contain_chars_in}}, \code{\link{start_with_str}},
-#'  \code{\link{end_with_str}}, \code{\link{start_with_chars_in}} and
-#'  \code{\link{ends_with_chars_in}} for data subsetting by character strings
-#'  \cr
+#' @return Invisibly returns the result of the `MDS` plotting runner from
+#'   `info_anal()`.
+#' @example inst/extdata/examples/prnMDS_.R
+#' @seealso
+#' *Metadata* \cr
+#' [load_expts()] for metadata preparation and a reduced working example in
+#' data normalization \cr
 #'
-#'  \emph{Missing values} \cr \code{\link{pepImp}} and \code{\link{prnImp}} for
-#'  missing value imputation \cr
+#' *Data normalization* \cr
+#' [normPSM()] for extended examples in PSM data normalization \cr
+#' [PSM2Pep()] for extended examples in PSM to peptide summarization \cr
+#' [mergePep()] for extended examples in peptide data merging \cr
+#' [standPep()] for extended examples in peptide data normalization \cr
+#' [Pep2Prn()] for extended examples in peptide to protein summarization \cr
+#' [standPrn()] for extended examples in protein data normalization \cr
+#' [purgePSM()] and [purgePep()] for extended examples in data purging \cr
+#' [pepHist()] and [prnHist()] for extended examples in histogram visualization
+#' \cr
+#' [extract_raws()] and [extract_psm_raws()] for extracting MS file names \cr
 #'
-#'  \emph{Informatics} \cr \code{\link{pepSig}} and \code{\link{prnSig}} for
-#'  significance tests \cr \code{\link{pepVol}} and \code{\link{prnVol}} for
-#'  volcano plot visualization \cr \code{\link{prnGSPA}} for gene set enrichment
-#'  analysis by protein significance pVals \cr \code{\link{gspaMap}} for mapping
-#'  GSPA to volcano plot visualization \cr \code{\link{prnGSPAHM}} for heat map
-#'  and network visualization of GSPA results \cr \code{\link{prnGSVA}} for gene
-#'  set variance analysis \cr \code{\link{prnGSEA}} for data preparation for
-#'  online GSEA. \cr \code{\link{pepMDS}} and \code{\link{prnMDS}} for MDS
-#'  visualization \cr \code{\link{pepPCA}} and \code{\link{prnPCA}} for PCA
-#'  visualization \cr \code{\link{pepLDA}} and \code{\link{prnLDA}} for LDA
-#'  visualization \cr \code{\link{pepHM}} and \code{\link{prnHM}} for heat map
-#'  visualization \cr \code{\link{pepCorr_logFC}}, \code{\link{prnCorr_logFC}},
-#'  \code{\link{pepCorr_logInt}} and \code{\link{prnCorr_logInt}}  for
-#'  correlation plots \cr \code{\link{anal_prnTrend}} and
-#'  \code{\link{plot_prnTrend}} for trend analysis and visualization \cr
-#'  \code{\link{anal_pepNMF}}, \code{\link{anal_prnNMF}},
-#'  \code{\link{plot_pepNMFCon}}, \code{\link{plot_prnNMFCon}},
-#'  \code{\link{plot_pepNMFCoef}}, \code{\link{plot_prnNMFCoef}} and
-#'  \code{\link{plot_metaNMF}} for NMF analysis and visualization \cr
+#' *Variable arguments of `filter_...`* \cr
+#' [contain_str()], [contain_chars_in()], [not_contain_str()],
+#' [not_contain_chars_in()], [start_with_str()], [end_with_str()],
+#' [start_with_chars_in()], and [ends_with_chars_in()] for data subsetting by
+#' character strings \cr
 #'
-#'  \emph{Custom databases} \cr \code{\link{Uni2Entrez}} for lookups between
-#'  UniProt accessions and Entrez IDs \cr \code{\link{Ref2Entrez}} for lookups
-#'  among RefSeq accessions, gene names and Entrez IDs \cr \code{\link{prepGO}}
-#'  for
-#'  \code{\href{http://current.geneontology.org/products/pages/downloads.html}{gene
-#'   ontology}} \cr \code{\link{prepMSig}} for
-#'  \href{https://data.broadinstitute.org/gsea-msigdb/msigdb/release/7.0/}{molecular
-#'   signatures} \cr \code{\link{prepString}} and \code{\link{anal_prnString}}
-#'  for STRING-DB \cr
+#' *Missing values* \cr
+#' [pepImp()] and [prnImp()] for missing value imputation \cr
 #'
-#'  \emph{Column keys in PSM, peptide and protein outputs} \cr
-#'  system.file("extdata", "psm_keys.txt", package = "proteoQ") \cr
-#'  system.file("extdata", "peptide_keys.txt", package = "proteoQ") \cr
-#'  system.file("extdata", "protein_keys.txt", package = "proteoQ") \cr
+#' *Informatics* \cr
+#' [pepSig()] and [prnSig()] for significance tests \cr
+#' [pepVol()] and [prnVol()] for volcano plot visualization \cr
+#' [prnGSPA()] for gene set enrichment analysis by protein significance pVals \cr
+#' [prnGSPAMap()] for mapping GSPA to volcano plot visualization \cr
+#' [prnGSPAHM()] for heat map and network visualization of GSPA results \cr
+#' [prnGSVA()] for gene set variance analysis \cr
+#' [prnGSEA()] for data preparation for online GSEA \cr
+#' [pepMDS()] and [prnMDS()] for MDS visualization \cr
+#' [pepPCA()] and [prnPCA()] for PCA visualization \cr
+#' [pepLDA()] and [prnLDA()] for LDA visualization \cr
+#' [pepHM()] and [prnHM()] for heat map visualization \cr
+#' [pepCorr_logFC()], [prnCorr_logFC()], [pepCorr_logInt()], and
+#' [prnCorr_logInt()] for correlation plots \cr
+#' [anal_prnTrend()] and [plot_prnTrend()] for trend analysis and visualization
+#' \cr
+#' [anal_pepNMF()], [anal_prnNMF()], [plot_pepNMFCon()], [plot_prnNMFCon()],
+#' [plot_pepNMFCoef()], [plot_prnNMFCoef()], and [plot_metaNMF()] for NMF
+#' analysis and visualization \cr
 #'
-#'@example inst/extdata/examples/prnMDS_.R
+#' *Custom databases* \cr
+#' [Uni2Entrez()] for lookups between UniProt accessions and Entrez IDs \cr
+#' [Ref2Entrez()] for lookups among RefSeq accessions, gene names, and Entrez
+#' IDs \cr
+#' [prepGO()] for gene ontology downloads \cr
+#' [prepMSig()] for molecular signatures \cr
+#' [prepString()] and [anal_prnString()] for STRING-DB \cr
 #'
-#'@return MDS plots.
-#'@import dplyr ggplot2
-#'@importFrom magrittr %>% %T>% %$% %<>%
-#'@export
-prnMDS <- function (dat_dir = NULL, 
-                    col_select = NULL, col_group = NULL, col_order = NULL, 
-                    col_color = NULL, col_fill = NULL, col_shape = NULL, 
-                    col_size = NULL, col_alpha = NULL, color_brewer = NULL, 
-                    fill_brewer = NULL, size_manual = NULL, shape_manual = NULL, 
-                    alpha_manual = NULL, choice = c("cmdscale", "isoMDS"), 
-                    scale_log2r = TRUE, complete_cases = FALSE, impute_na = FALSE,
-                    dist_co = log2(1), adjEucDist = FALSE, 
-                    method = "euclidean", p = 2, k = 3, dimension = 2, folds = 1,
-                    center_features = TRUE, scale_features = TRUE,
-                    show_ids = TRUE, show_ellipses = FALSE,
-                    df = NULL, filepath = NULL, filename = NULL,
-                    theme = NULL, ...) 
-{
-  if (is.null(dat_dir)) dat_dir <- get_gl_dat_dir()
-  if (is.null(filepath)) filepath <- file.path(dat_dir, "Protein", "MDS")
-
-  old_opts <- options()
+#' *Column keys in PSM, peptide, and protein outputs* \cr
+#' `system.file("extdata", "psm_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "peptide_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "protein_keys.txt", package = "proteoQ")`
+#'
+#' @import dplyr ggplot2
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @export
+prnMDS <- function(
+    dat_dir = NULL,
+    col_select = NULL, col_group = NULL, col_order = NULL,
+    col_color = NULL, col_fill = NULL, col_shape = NULL,
+    col_size = NULL, col_alpha = NULL, color_brewer = NULL,
+    fill_brewer = NULL, size_manual = NULL, shape_manual = NULL,
+    alpha_manual = NULL, choice = c("cmdscale", "isoMDS"),
+    scale_log2r = TRUE, complete_cases = FALSE, impute_na = FALSE,
+    dist_co = log2(1), adjEucDist = FALSE,
+    method = "euclidean", p = 2, k = 3, dimension = 2, folds = 1,
+    center_features = TRUE, scale_features = TRUE,
+    show_ids = TRUE, show_ellipses = FALSE,
+    df = NULL, filepath = NULL, filename = NULL,
+    theme = NULL, ...) {
+  if (is.null(dat_dir)) {
+    dat_dir <- get_gl_dat_dir()
+  }
+  
+  if (is.null(filepath)) {
+    filepath <- file.path(dat_dir, "Protein", "MDS")
+  }
+  
+  old_warn <- getOption("warn")
+  old_partial <- getOption("warnPartialMatchArgs")
   options(warn = 1L, warnPartialMatchArgs = TRUE)
-  on.exit(options(old_opts), add = TRUE)
+  on.exit(options(warn = old_warn, warnPartialMatchArgs = old_partial), add = TRUE)
   
   check_dots(c("id", "df2", "anal_type"), ...)
-  check_depreciated_args(list(c("classical", "choice")), ...)
+  check_deprecated_args(list(c("classical", "choice")), ...)
   
-  purrr::walk2(formals(prnMDS)[["choice"]] %>% eval(), 
-               list(c("d", "k"), c("d", "k", "p")), 
-              ~ check_formalArgs("prnMDS", .x, .y))
+  purrr::walk2(
+    eval(formals(prnMDS)[["choice"]]),
+    list(c("d", "k"), c("d", "k", "p")),
+    ~ check_formalArgs("prnMDS", .x, .y)
+  )
   
   check_formalArgs("prnMDS", "dist", c("method", "p"))
   
-  # force(choice); force(method);
-  # force(col_select); force(col_group); force(col_order); force(col_color); 
-  # force(col_fill); force(col_shape); force(col_size); force(col_alpha); 
-  # force(color_brewer); force(fill_brewer); force(size_manual); 
-  # force(shape_manual); force(alpha_manual); 
-  # force(df); force(filepath); force(filename); 
+  caller_env <- parent.frame()
   
-  ## Argument with multi-options -> non-NULL default, (quotation marks or not)
-  choice <- rlang::enexpr(choice)
-  choice <- if (length(choice) > 1L) "cmdscale" else as.character(choice)
-  method <- rlang::enexpr(method)
-  method <- if (length(method) > 1L) "euclidean" else as.character(method)
-
-  id <- tryCatch(match_call_arg(normPSM, "group_pep_by"), error = function(e) "gene")
-  stopifnot(id %in% c("prot_acc", "gene"), length(id) == 1L)
+  resolve_q_expr <- function(q_expr, env = caller_env) {
+    if (is.null(q_expr)) {
+      return(NULL)
+    }
+    if (is.character(q_expr) || is.numeric(q_expr) || is.logical(q_expr)) {
+      return(q_expr)
+    }
+    if (is.symbol(q_expr)) {
+      nm <- rlang::as_string(q_expr)
+      if (exists(nm, envir = env, inherits = TRUE)) {
+        val <- rlang::eval_tidy(q_expr, env = env)
+        if (is.character(val) || is.numeric(val) || is.logical(val) || is.data.frame(val) || is.null(val)) {
+          return(val)
+        }
+      }
+      return(nm)
+    }
+    rlang::eval_tidy(q_expr, env = env)
+  }
+  
+  choice_q <- rlang::enexpr(choice)
+  choice_val <- if (is.character(choice_q) && length(choice_q) == 1L) {
+    choice_q
+  } else if (is.symbol(choice_q)) {
+    rlang::as_string(choice_q)
+  } else {
+    resolved <- resolve_q_expr(choice_q, caller_env)
+    if (is.character(resolved) && length(resolved) >= 1L) resolved[1L] else "cmdscale"
+  }
+  choice_val <- match.arg(choice_val, choices = c("cmdscale", "isoMDS"))
+  
+  method_q <- rlang::enexpr(method)
+  method_val <- if (is.character(method_q) && length(method_q) == 1L) {
+    method_q
+  } else if (is.symbol(method_q)) {
+    rlang::as_string(method_q)
+  } else {
+    resolved <- resolve_q_expr(method_q, caller_env)
+    if (is.character(resolved) && length(resolved) >= 1L) resolved[1L] else "euclidean"
+  }
+  
+  id <- tryCatch(
+    match_call_arg("normPSM", "group_pep_by"),
+    error = function(e) "gene"
+  )
+  stopifnot(length(id) == 1L, id %in% c("prot_acc", "gene"))
   scale_log2r <- match_logi_gv("scale_log2r", scale_log2r)
-
-  ## Argument with single option and NULL default (quotation marks or not)
-  col_select <- rlang::enexpr(col_select)
-  col_group  <- rlang::enexpr(col_group)
-  col_order  <- rlang::enexpr(col_order)
-  col_color  <- rlang::enexpr(col_color)
-  col_fill   <- rlang::enexpr(col_fill)
-  col_shape  <- rlang::enexpr(col_shape)
-  col_size   <- rlang::enexpr(col_size)
-  col_alpha  <- rlang::enexpr(col_alpha)
   
-  color_brewer <- rlang::enexpr(color_brewer)
-  fill_brewer  <- rlang::enexpr(fill_brewer)
-  size_manual  <- rlang::enexpr(size_manual)
-  shape_manual <- rlang::enexpr(shape_manual)
-  alpha_manual <- rlang::enexpr(alpha_manual)
+  col_select_val <- resolve_q_expr(rlang::enexpr(col_select), caller_env)
+  col_group_val <- resolve_q_expr(rlang::enexpr(col_group), caller_env)
+  col_order_val <- resolve_q_expr(rlang::enexpr(col_order), caller_env)
+  col_color_val <- resolve_q_expr(rlang::enexpr(col_color), caller_env)
+  col_fill_val <- resolve_q_expr(rlang::enexpr(col_fill), caller_env)
+  col_shape_val <- resolve_q_expr(rlang::enexpr(col_shape), caller_env)
+  col_size_val <- resolve_q_expr(rlang::enexpr(col_size), caller_env)
+  col_alpha_val <- resolve_q_expr(rlang::enexpr(col_alpha), caller_env)
+  color_brewer_val <- resolve_q_expr(rlang::enexpr(color_brewer), caller_env)
+  fill_brewer_val <- resolve_q_expr(rlang::enexpr(fill_brewer), caller_env)
+  size_manual_val <- resolve_q_expr(rlang::enexpr(size_manual), caller_env)
+  shape_manual_val <- resolve_q_expr(rlang::enexpr(shape_manual), caller_env)
+  alpha_manual_val <- resolve_q_expr(rlang::enexpr(alpha_manual), caller_env)
+  df_val <- resolve_q_expr(rlang::enexpr(df), caller_env)
+  filepath_val <- resolve_q_expr(rlang::enexpr(filepath), caller_env) %||% file.path(dat_dir, "Protein", "MDS")
+  filename_val <- resolve_q_expr(rlang::enexpr(filename), caller_env)
   
-  df <- rlang::enexpr(df)
-  filepath <- rlang::enexpr(filepath)
-  filename <- rlang::enexpr(filename)
-  
-  # NULL default: length(0); symbol -> length(1)
-  if (!is.character(col_select)) col_select <- as.character(col_select)
-  if (!is.character(col_group)) col_group <- as.character(col_group)
-  if (!is.character(col_order)) col_order <- as.character(col_order)
-  if (!is.character(col_color)) col_color <- as.character(col_color)
-  if (!is.character(col_fill)) col_fill <- as.character(col_fill)
-  if (!is.character(col_shape)) col_shape <- as.character(col_shape)
-  if (!is.character(col_size)) col_size <- as.character(col_size)
-  if (!is.character(col_alpha)) col_alpha <- as.character(col_alpha)
-  if (!is.character(color_brewer)) color_brewer <- as.character(color_brewer)
-  if (!is.character(fill_brewer)) fill_brewer <- as.character(fill_brewer)
-  if (!is.character(size_manual)) size_manual <- as.character(size_manual)
-  if (!is.character(shape_manual)) shape_manual <- as.character(shape_manual)
-  if (!is.character(alpha_manual)) alpha_manual <- as.character(alpha_manual)
-  if (!is.character(df)) df <- as.character(df)
-  if (!is.character(filepath)) filepath <- as.character(filepath)
-  if (!is.character(filename)) filename <- as.character(filename)
-  
-  dir.create(file.path(filepath, "log"), recursive = TRUE, showWarnings = FALSE)
+  dir.create(file.path(filepath_val, "log"), recursive = TRUE, showWarnings = FALSE)
   
   reload_expts()
-
-  info_anal(id = id,
-            col_select = col_select, 
-            col_group  = col_group,
-            col_order  = col_order, 
-            col_color  = col_color, 
-            col_fill   = col_fill,
-            col_shape  = col_shape, 
-            col_size   = col_size, 
-            col_alpha  = col_alpha,
-            color_brewer = color_brewer, 
-            fill_brewer  = fill_brewer,
-            size_manual  = size_manual, 
-            shape_manual = shape_manual, 
-            alpha_manual = alpha_manual,
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na,
-            df = df, 
-            df2 = NULL, 
-            filepath = filepath, 
-            filename = filename,
-            anal_type = "MDS")(
-              choice = choice, 
-              dist_co = dist_co, 
-              adjEucDist = adjEucDist, 
-              method = method,
-              p = p, 
-              k = k, 
-              dimension = dimension, 
-              folds = folds, 
-              show_ids = show_ids,
-              show_ellipses = show_ellipses, 
-              center_features = center_features,
-              scale_features = scale_features,
-              theme = theme, ...)
+  
+  runner <- info_anal(
+    id = id,
+    col_select = col_select_val,
+    col_group = col_group_val,
+    col_order = col_order_val,
+    col_color = col_color_val,
+    col_fill = col_fill_val,
+    col_shape = col_shape_val,
+    col_size = col_size_val,
+    col_alpha = col_alpha_val,
+    color_brewer = color_brewer_val,
+    fill_brewer = fill_brewer_val,
+    size_manual = size_manual_val,
+    shape_manual = shape_manual_val,
+    alpha_manual = alpha_manual_val,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = impute_na,
+    df = df_val,
+    df2 = NULL,
+    filepath = filepath_val,
+    filename = filename_val,
+    anal_type = "MDS"
+  )
+  
+  if (!is.function(runner)) {
+    return(invisible(runner))
+  }
+  
+  runner(
+    choice = choice_val,
+    dist_co = dist_co,
+    adjEucDist = adjEucDist,
+    method = method_val,
+    p = p,
+    k = k,
+    dimension = dimension,
+    folds = folds,
+    show_ids = show_ids,
+    show_ellipses = show_ellipses,
+    center_features = center_features,
+    scale_features = scale_features,
+    theme = theme,
+    ...
+  )
 }
 
 
-#'Distance plots
+#' Euclidean Distance Heat Maps for Peptide and Protein Data
 #'
-#'\code{pepEucDist} visualizes the heat map of Euclidean distances for peptide
-#'data.
+#' `pepEucDist()` and `prnEucDist()` compute sample-to-sample Euclidean
+#' distance matrices via `scoreEucDist()` and render clustered heat maps via
+#' `plotEucDist()` for peptide and protein quantification tables.
 #'
-#'@rdname prnEucDist
+#' A distance matrix is computed via `stats::dist()` and visualized as a
+#' heat map through `info_anal()` and `plotEucDist()`.
 #'
-#'@import purrr
-#'@export
-pepEucDist <- function (col_select = NULL,
-                        scale_log2r = TRUE, complete_cases = FALSE, impute_na = FALSE,
-                        adjEucDist = FALSE, annot_cols = NULL, annot_colnames = NULL,
-                        df = NULL, filepath = NULL, filename = NULL, ...) 
-{
+#' @param annot_cols Character vector of column keys in `expt_smry.xlsx` used
+#'   to add column annotations at the top of the heat map. Default is `NULL`.
+#' @param annot_colnames Character vector of replacement column names for
+#'   `annot_cols`. Default is `NULL`.
+#' @param ... `filter_` and `arrange_` expressions for row filtering and
+#'   ordering against primary data, plus `ggplot2::ggsave()` /
+#'   `pheatmap::pheatmap()` parameters such as `width`, `height`,
+#'   `cluster_rows`, `clustering_method`, and `clustering_distance_rows`.
+#'   Note that `annotation_col` and `annotation_row` are managed internally;
+#'   pass column keys via `annot_cols` instead.
+#'
+#' @inheritParams prnHist
+#' @inheritParams prnMDS
+#' @inheritParams prnHM
+#'
+#' @return Invisibly returns the result of the `EucDist` plotting runner from
+#'   `info_anal()`.
+#' @example inst/extdata/examples/prnEucDist_.R
+#' @seealso
+#' *Metadata* \cr
+#' [load_expts()] for metadata preparation and a reduced working example in
+#' data normalization \cr
+#'
+#' *Data normalization* \cr
+#' [normPSM()] for extended examples in PSM data normalization \cr
+#' [PSM2Pep()] for extended examples in PSM to peptide summarization \cr
+#' [mergePep()] for extended examples in peptide data merging \cr
+#' [standPep()] for extended examples in peptide data normalization \cr
+#' [Pep2Prn()] for extended examples in peptide to protein summarization \cr
+#' [standPrn()] for extended examples in protein data normalization \cr
+#' [purgePSM()] and [purgePep()] for extended examples in data purging \cr
+#' [pepHist()] and [prnHist()] for extended examples in histogram visualization
+#' \cr
+#' [extract_raws()] and [extract_psm_raws()] for extracting MS file names \cr
+#'
+#' *Variable arguments of `filter_...`* \cr
+#' [contain_str()], [contain_chars_in()], [not_contain_str()],
+#' [not_contain_chars_in()], [start_with_str()], [end_with_str()],
+#' [start_with_chars_in()], and [ends_with_chars_in()] for data subsetting by
+#' character strings \cr
+#'
+#' *Missing values* \cr
+#' [pepImp()] and [prnImp()] for missing value imputation \cr
+#'
+#' *Informatics* \cr
+#' [pepSig()] and [prnSig()] for significance tests \cr
+#' [pepVol()] and [prnVol()] for volcano plot visualization \cr
+#' [prnGSPA()] for gene set enrichment analysis by protein significance pVals \cr
+#' [prnGSPAMap()] for mapping GSPA to volcano plot visualization \cr
+#' [prnGSPAHM()] for heat map and network visualization of GSPA results \cr
+#' [prnGSVA()] for gene set variance analysis \cr
+#' [prnGSEA()] for data preparation for online GSEA \cr
+#' [pepMDS()] and [prnMDS()] for MDS visualization \cr
+#' [pepPCA()] and [prnPCA()] for PCA visualization \cr
+#' [pepLDA()] and [prnLDA()] for LDA visualization \cr
+#' [pepHM()] and [prnHM()] for heat map visualization \cr
+#' [pepCorr_logFC()], [prnCorr_logFC()], [pepCorr_logInt()], and
+#' [prnCorr_logInt()] for correlation plots \cr
+#' [anal_prnTrend()] and [plot_prnTrend()] for trend analysis and visualization
+#' \cr
+#' [anal_pepNMF()], [anal_prnNMF()], [plot_pepNMFCon()], [plot_prnNMFCon()],
+#' [plot_pepNMFCoef()], [plot_prnNMFCoef()], and [plot_metaNMF()] for NMF
+#' analysis and visualization \cr
+#'
+#' *Custom databases* \cr
+#' [Uni2Entrez()] for lookups between UniProt accessions and Entrez IDs \cr
+#' [Ref2Entrez()] for lookups among RefSeq accessions, gene names, and Entrez
+#' IDs \cr
+#' [prepGO()] for gene ontology downloads \cr
+#' [prepMSig()] for molecular signatures \cr
+#' [prepString()] and [anal_prnString()] for STRING-DB \cr
+#'
+#' *Column keys in PSM, peptide, and protein outputs* \cr
+#' `system.file("extdata", "psm_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "peptide_keys.txt", package = "proteoQ")` \cr
+#' `system.file("extdata", "protein_keys.txt", package = "proteoQ")`
+#'
+#' @import dplyr ggplot2
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @export
+prnEucDist <- function(
+    col_select = NULL,
+    scale_log2r = TRUE, complete_cases = FALSE, impute_na = FALSE,
+    adjEucDist = FALSE, annot_cols = NULL, annot_colnames = NULL,
+    df = NULL, filepath = NULL, filename = NULL, ...) {
+  old_warn <- getOption("warn")
+  old_partial <- getOption("warnPartialMatchArgs")
+  options(warn = 1L, warnPartialMatchArgs = TRUE)
+  on.exit(options(warn = old_warn, warnPartialMatchArgs = old_partial), add = TRUE)
+  
   check_dots(c("id", "col_group", "col_color", "col_fill",
                "col_shape", "col_size", "col_alpha", "anal_type", "df2"), ...)
   check_formalArgs("prnEucDist", "dist")
-
+  
   id <- tryCatch(
-    match_call_arg("normPSM", "group_psm_by"), error = function(e) "pep_seq_mod")
-
-  stopifnot(rlang::as_string(id) %in% c("pep_seq", "pep_seq_mod"), 
-            length(id) == 1L)
-
+    match_call_arg("normPSM", "group_pep_by"),
+    error = function(e) "gene"
+  )
+  stopifnot(length(id) == 1L, rlang::as_string(id) %in% c("prot_acc", "gene"))
+  
   scale_log2r <- match_logi_gv("scale_log2r", scale_log2r)
-
-  col_select <- rlang::enexpr(col_select)
-  df <- rlang::enexpr(df)
-  filepath <- rlang::enexpr(filepath)
-  filename <- rlang::enexpr(filename)
-
+  
+  col_select_q <- rlang::enexpr(col_select)
+  df_q <- rlang::enexpr(df)
+  filepath_q <- rlang::enexpr(filepath)
+  filename_q <- rlang::enexpr(filename)
+  
   reload_expts()
-
-  info_anal(id = !!id,
-            col_select = !!col_select, 
-            col_group = NULL, 
-            col_color = NULL, 
-            col_fill = NULL,
-            col_shape = NULL, 
-            col_size = NULL, 
-            col_alpha = NULL,
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na,
-            df = !!df, 
-            df2 = NULL, 
-            filepath = !!filepath, 
-            filename = !!filename,
-            anal_type = "EucDist")(adjEucDist = adjEucDist,
-                                   annot_cols = annot_cols, 
-                                   annot_colnames = annot_colnames, ...)
+  
+  runner <- info_anal(
+    id = !!id,
+    col_select = !!col_select_q,
+    col_group = NULL,
+    col_color = NULL,
+    col_fill = NULL,
+    col_shape = NULL,
+    col_size = NULL,
+    col_alpha = NULL,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = impute_na,
+    df = !!df_q,
+    df2 = NULL,
+    filepath = !!filepath_q,
+    filename = !!filename_q,
+    anal_type = "EucDist"
+  )
+  
+  if (!is.function(runner)) {
+    return(invisible(runner))
+  }
+  
+  runner(
+    adjEucDist = adjEucDist,
+    annot_cols = annot_cols,
+    annot_colnames = annot_colnames,
+    ...
+  )
 }
 
-
-#'Distance plots
-#'
-#'\code{prnEucDist} visualizes the heat map of Euclidean distances for protein
-#'data.
-#'
-#'An Euclidean distance matrix of \code{log2FC} is returned by
-#'\code{\link[stats]{dist}} for heat map visualization.
-#'
-#'@inheritParams prnHist
-#'@inheritParams prnMDS
-#'@inheritParams prnHM
-#'@param annot_cols A character vector of column keys in \code{expt_smry.xlsx}.
-#'  The values under the selected keys will be used to color-code sample IDs on
-#'  the top of the indicated plot. The default is NULL without column
-#'  annotation.
-#'@param annot_colnames A character vector of replacement name(s) to
-#'  \code{annot_cols}. The default is NULL without name replacement.
-#'@param ... \code{filter_}: Variable argument statements for the row filtration
-#'  against data in a primary file linked to \code{df}. See also
-#'  \code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-#'  \code{arrange_}: Variable argument statements for the row ordering against
-#'  data in a primary file linked to \code{df}. See also \code{\link{prnHM}} for
-#'  the format of \code{arrange_} statements. \cr \cr Additional parameters for
-#'  plotting: \cr \code{width}, the width of plot \cr \code{height}, the height
-#'  of plot \cr
-#'  \cr Additional arguments for \code{\link[pheatmap]{pheatmap}}: \cr
-#'  \code{cluster_rows, clustering_method, clustering_distance_rows}... \cr
-#'  \cr Notes about \code{pheatmap}:
-#'  \cr \code{annotation_col} disabled; instead use keys indicated in \code{annot_cols}
-#'  \cr \code{annotation_row} disabled; instead use keys indicated in \code{annot_rows}
-#'
-#'@seealso
-#'  \emph{Metadata} \cr
-#'  \code{\link{load_expts}} for metadata preparation and a reduced working example in data normalization \cr
-#'
-#'  \emph{Data normalization} \cr
-#'  \code{\link{normPSM}} for extended examples in PSM data normalization \cr
-#'  \code{\link{PSM2Pep}} for extended examples in PSM to peptide summarization \cr
-#'  \code{\link{mergePep}} for extended examples in peptide data merging \cr
-#'  \code{\link{standPep}} for extended examples in peptide data normalization \cr
-#'  \code{\link{Pep2Prn}} for extended examples in peptide to protein summarization \cr
-#'  \code{\link{standPrn}} for extended examples in protein data normalization. \cr
-#'  \code{\link{purgePSM}} and \code{\link{purgePep}} for extended examples in data purging \cr
-#'  \code{\link{pepHist}} and \code{\link{prnHist}} for extended examples in histogram visualization. \cr
-#'  \code{\link{extract_raws}} and \code{\link{extract_psm_raws}} for extracting MS file names \cr
-#'
-#'  \emph{Variable arguments of `filter_...`} \cr
-#'  \code{\link{contain_str}}, \code{\link{contain_chars_in}}, \code{\link{not_contain_str}},
-#'  \code{\link{not_contain_chars_in}}, \code{\link{start_with_str}},
-#'  \code{\link{end_with_str}}, \code{\link{start_with_chars_in}} and
-#'  \code{\link{ends_with_chars_in}} for data subsetting by character strings \cr
-#'
-#'  \emph{Missing values} \cr
-#'  \code{\link{pepImp}} and \code{\link{prnImp}} for missing value imputation \cr
-#'
-#'  \emph{Informatics} \cr
-#'  \code{\link{pepSig}} and \code{\link{prnSig}} for significance tests \cr
-#'  \code{\link{pepVol}} and \code{\link{prnVol}} for volcano plot visualization \cr
-#'  \code{\link{prnGSPA}} for gene set enrichment analysis by protein significance pVals \cr
-#'  \code{\link{gspaMap}} for mapping GSPA to volcano plot visualization \cr
-#'  \code{\link{prnGSPAHM}} for heat map and network visualization of GSPA results \cr
-#'  \code{\link{prnGSVA}} for gene set variance analysis \cr
-#'  \code{\link{prnGSEA}} for data preparation for online GSEA. \cr
-#'  \code{\link{pepMDS}} and \code{\link{prnMDS}} for MDS visualization \cr
-#'  \code{\link{pepPCA}} and \code{\link{prnPCA}} for PCA visualization \cr
-#'  \code{\link{pepLDA}} and \code{\link{prnLDA}} for LDA visualization \cr
-#'  \code{\link{pepHM}} and \code{\link{prnHM}} for heat map visualization \cr
-#'  \code{\link{pepCorr_logFC}}, \code{\link{prnCorr_logFC}}, \code{\link{pepCorr_logInt}} and
-#'  \code{\link{prnCorr_logInt}}  for correlation plots \cr
-#'  \code{\link{anal_prnTrend}} and \code{\link{plot_prnTrend}} for trend analysis and visualization \cr
-#'  \code{\link{anal_pepNMF}}, \code{\link{anal_prnNMF}}, \code{\link{plot_pepNMFCon}},
-#'  \code{\link{plot_prnNMFCon}}, \code{\link{plot_pepNMFCoef}}, \code{\link{plot_prnNMFCoef}} and
-#'  \code{\link{plot_metaNMF}} for NMF analysis and visualization \cr
-#'
-#'  \emph{Custom databases} \cr
-#'  \code{\link{Uni2Entrez}} for lookups between UniProt accessions and Entrez IDs \cr
-#'  \code{\link{Ref2Entrez}} for lookups among RefSeq accessions, gene names and Entrez IDs \cr
-#'  \code{\link{prepGO}} for \code{\href{http://current.geneontology.org/products/pages/downloads.html}{gene
-#'  ontology}} \cr
-#'  \code{\link{prepMSig}} for \href{https://data.broadinstitute.org/gsea-msigdb/msigdb/release/7.0/}{molecular
-#'  signatures} \cr
-#'  \code{\link{prepString}} and \code{\link{anal_prnString}} for STRING-DB \cr
-#'
-#'  \emph{Column keys in PSM, peptide and protein outputs} \cr
-#'  # Mascot \cr
-#'  system.file("extdata", "psm_keys.txt", package = "proteoQ") \cr
-#'  system.file("extdata", "peptide_keys.txt", package = "proteoQ") \cr
-#'  system.file("extdata", "protein_keys.txt", package = "proteoQ") \cr
-#'
-#'@example inst/extdata/examples/prnEucDist_.R
-#'@return Heat map visualization of distance matrices.
-#'
-#'@import dplyr ggplot2
-#'@importFrom magrittr %>% %T>% %$% %<>%
-#'@export
-prnEucDist <- function (col_select = NULL,
-                        scale_log2r = TRUE, complete_cases = FALSE, impute_na = FALSE,
-                        adjEucDist = FALSE, annot_cols = NULL, annot_colnames = NULL,
-                        df = NULL, filepath = NULL, filename = NULL, ...) 
-{
+#' @rdname prnEucDist
+#' @import purrr
+#' @export
+pepEucDist <- function(
+    col_select = NULL,
+    scale_log2r = TRUE, complete_cases = FALSE, impute_na = FALSE,
+    adjEucDist = FALSE, annot_cols = NULL, annot_colnames = NULL,
+    df = NULL, filepath = NULL, filename = NULL, ...) {
+  old_warn <- getOption("warn")
+  old_partial <- getOption("warnPartialMatchArgs")
+  options(warn = 1L, warnPartialMatchArgs = TRUE)
+  on.exit(options(warn = old_warn, warnPartialMatchArgs = old_partial), add = TRUE)
+  
   check_dots(c("id", "col_group", "col_color", "col_fill",
                "col_shape", "col_size", "col_alpha", "anal_type", "df2"), ...)
   check_formalArgs("prnEucDist", "dist")
-
+  
   id <- tryCatch(
-    match_call_arg("normPSM", "group_pep_by"), error = function(e) "gene")
-
-  stopifnot(rlang::as_string(id) %in% c("prot_acc", "gene"), 
-            length(id) == 1L)
-
+    match_call_arg("normPSM", "group_psm_by"),
+    error = function(e) "pep_seq_mod"
+  )
+  stopifnot(length(id) == 1L, rlang::as_string(id) %in% c("pep_seq", "pep_seq_mod"))
+  
   scale_log2r <- match_logi_gv("scale_log2r", scale_log2r)
-
-  col_select <- rlang::enexpr(col_select)
-  df <- rlang::enexpr(df)
-  filepath <- rlang::enexpr(filepath)
-  filename <- rlang::enexpr(filename)
-
+  
+  col_select_q <- rlang::enexpr(col_select)
+  df_q <- rlang::enexpr(df)
+  filepath_q <- rlang::enexpr(filepath)
+  filename_q <- rlang::enexpr(filename)
+  
   reload_expts()
-
-  info_anal(id = !!id,
-            col_select = !!col_select, 
-            col_group = NULL, 
-            col_color = NULL, 
-            col_fill = NULL,
-            col_shape = NULL, 
-            col_size = NULL, 
-            col_alpha = NULL,
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na,
-            df = !!df, 
-            df2 = NULL, 
-            filepath = !!filepath, 
-            filename = !!filename,
-            anal_type = "EucDist")(adjEucDist = adjEucDist,
-                                   annot_cols = annot_cols, 
-                                   annot_colnames = annot_colnames, ...)
+  
+  runner <- info_anal(
+    id = !!id,
+    col_select = !!col_select_q,
+    col_group = NULL,
+    col_color = NULL,
+    col_fill = NULL,
+    col_shape = NULL,
+    col_size = NULL,
+    col_alpha = NULL,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = impute_na,
+    df = !!df_q,
+    df2 = NULL,
+    filepath = !!filepath_q,
+    filename = !!filename_q,
+    anal_type = "EucDist"
+  )
+  
+  if (!is.function(runner)) {
+    return(invisible(runner))
+  }
+  
+  runner(
+    adjEucDist = adjEucDist,
+    annot_cols = annot_cols,
+    annot_colnames = annot_colnames,
+    ...
+  )
 }
+
 

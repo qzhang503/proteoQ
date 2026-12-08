@@ -2,7 +2,7 @@
 % Please edit documentation in R/volcanos.R
 \name{plot_ibaq}
 \alias{plot_ibaq}
-\title{Rank plot of protein iBAQ.}
+\title{Rank plot of protein iBAQ values}
 \usage{
 plot_ibaq(
   outname = NULL,
@@ -18,28 +18,34 @@ plot_ibaq(
 )
 }
 \arguments{
-\item{outname}{The output file name.}
+\item{outname}{Character scalar giving the output plot file name saved under
+`file.path(dat_dir, "Protein")`.}
 
-\item{highlights}{The protein names to be highlighted.}
+\item{highlights}{Optional character vector of feature identifiers to
+highlight in addition to subcellular markers.}
 
-\item{group_pep_by}{A character string specifying the method in peptide
-grouping. At the \code{prot_acc} default, descriptive statistics will be
-calculated based on the same \code{prot_acc} groups. At the \code{gene}
-alternative, proteins with the same gene name but different accession
-numbers will be treated as one group.}
+\item{group_pep_by}{Character scalar giving the identifier column name in
+`iBAQ.txt` used for grouping and labels (default `"gene"`).}
 
-\item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
-Samples corresponding to non-empty entries under \code{col_group} will be
-used for sample grouping in the indicated analysis. At the NULL default, the
-column key \code{Group} will be used. No data annotation by groups will be
-performed if the fields under the indicated group column is empty.}
+\item{col_group}{Optional column name or symbol in `label_scheme` defining
+sample groups (default `Group`).}
 
-\item{subcellular}{A list defining subcellular protein markers.}
+\item{subcellular}{Named list of character vectors defining marker features for
+subcellular compartments (`cytosol`, `pm`, `er`, `golgi`, `mito`, `lyso`,
+`endosome`, `nuclear`).}
 
-\item{show_subcelluar}{Logical; show subcellular proteins or not.}
+\item{show_subcelluar}{Logical; if `TRUE`, highlights and labels subcellular
+marker features (default `TRUE`).}
 
-\item{...}{Additional arguments passed to \code{ggsave}.}
+\item{...}{Additional arguments passed to [ggplot2::ggsave()], such as
+`width` and `height`.}
+}
+\value{
+Invisibly returns the saved `ggplot` object.
 }
 \description{
-Rank plot of protein iBAQ.
+Computes mean `iBAQ` abundance per group (with optional dilution scaling),
+ranks features within each group, writes summary tables, and saves a
+faceted rank-abundance plot with highlighted subcellular markers or custom
+features.
 }

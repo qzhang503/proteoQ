@@ -2,7 +2,7 @@
 % Please edit documentation in R/mds.R
 \name{scoreMDS}
 \alias{scoreMDS}
-\title{Scores MDS}
+\title{Compute Multidimensional Scaling (MDS) Coordinates}
 \usage{
 scoreMDS(
   df,
@@ -18,9 +18,9 @@ scoreMDS(
   method = "euclidean",
   p = 2L,
   k = 3L,
-  col_group,
-  folds,
-  out_file,
+  col_group = NULL,
+  folds = 1L,
+  out_file = NULL,
   ...
 )
 }
@@ -63,54 +63,42 @@ variance by features (protein or peptide entries). The default is TRUE. Note
 the difference to data scaling with \code{scale_log2r} where log2FC are
 scaled by observations (samples).}
 
-\item{dist_co}{Numeric; The cut-off in the absolute distance measured by
-\eqn{d = abs(x_i - x_j)}. Data pairs, \eqn{x_i} and \eqn{x_j}, with
-corresponding \eqn{d} smaller than \code{dist_co} will be excluded from
-distance calculations by \link[stats]{dist}. The default is no distance
-cut-off at \eqn{dist_co = log2(1)}.}
+\item{dist_co}{Numeric distance threshold; pairwise feature differences
+smaller than `dist_co` are masked before computing distances (default
+`log2(1)`).}
 
-\item{adjEucDist}{Logical; if TRUE, adjusts the inter-plex \code{Euclidean}
-distance by \eqn{1/sqrt(2)} at \code{method = "euclidean"}. The option
-\code{adjEucDist = TRUE} may be suitable when \code{reference samples} from
-each TMT plex undergo approximately the same sample handling process as the
-samples of interest. For instance, \code{reference samples} were split at
-the levels of protein lysates. Typically, \code{adjEucDist = FALSE} if
-\code{reference samples} were split near the end of a sample handling
-process, for instance, at the stages immediately before or after TMT
-labeling. Also see online
-\href{https://github.com/qzhang503/proteoQ}{README, section MDS} for a brief
-reasoning.}
+\item{adjEucDist}{Logical; if `TRUE` and `method == "euclidean"`, scales
+cross-`TMT_Set` distances by `1 / sqrt(2)` (default `FALSE`).}
 
-\item{choice}{Character string; the MDS method in \code{c("cmdscale",
-"isoMDS")}. The default is "cmdscale".}
+\item{choice}{Character scalar selecting `"cmdscale"` or `"isoMDS"`
+(default `"cmdscale"`).}
 
-\item{method}{Character string; the distance measure in one of c("euclidean",
-"maximum", "manhattan", "canberra", "binary") for \code{\link[stats]{dist}}.
-The default method is "euclidean".}
+\item{method}{Character scalar distance metric passed to `stats::dist()`
+(default `"euclidean"`).}
 
-\item{p}{Numeric; The power of the Minkowski distance in
-\code{\link[stats]{dist}}. The default is 2.}
+\item{p}{Numeric power parameter for Minkowski distance and `MASS::isoMDS()`
+(default `2L`).}
 
-\item{k}{Numeric; The desired dimension for the solution passed to
-\code{\link[stats]{cmdscale}}. The default is 3.}
+\item{k}{Integer number of MDS coordinates to retain (default `3L`).}
 
-\item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
-Samples corresponding to non-empty entries under \code{col_group} will be
-used for sample grouping in the indicated analysis. At the NULL default, the
-column key \code{Group} will be used. No data annotation by groups will be
-performed if the fields under the indicated group column is empty.}
+\item{col_group}{Optional column name in metadata/data frame used for
+grouping during folded data preparation.}
 
-\item{folds}{Not currently used. Integer; the degree of folding data into
-subsets. The default is one without data folding.}
+\item{folds}{Integer number of folds passed to `prep_folded_tdata()`.}
 
-\item{out_file}{A file path object to an output file.}
+\item{out_file}{Character path to the output tab-delimited file written via
+`readr::write_tsv()`.}
 
-\item{...}{\code{filter_}: Variable argument statements for the row filtration
-against data in a primary file linked to \code{df}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-Additional parameters for \code{ggsave}: \cr \code{width}, the width of
-plot; \cr \code{height}, the height of plot \cr \code{...}}
+\item{...}{Additional arguments forwarded to `stats::cmdscale()` or
+`MASS::isoMDS()`.}
+}
+\value{
+A data frame of MDS coordinates combined with metadata via
+  `cmbn_meta()`, invisibly written to `out_file`.
 }
 \description{
-Scores MDS
+Prepares feature matrices via `prepDM()` and `prep_folded_tdata()`, computes
+sample distance matrices, runs classical (`stats::cmdscale()`) or Kruskal
+non-metric (`MASS::isoMDS()`) MDS, merges metadata, and writes the
+coordinate table to `out_file`.
 }

@@ -3,7 +3,7 @@
 \name{pepMDS}
 \alias{pepMDS}
 \alias{prnMDS}
-\title{MDS plots}
+\title{MDS Plots for Peptide Log2 Fold Changes}
 \usage{
 pepMDS(
   dat_dir = NULL,
@@ -102,64 +102,8 @@ samples in graphic outputs or top-to-bottom arrangement in text outputs. At
 the NULL default, the column key \code{Order} will be used. If values under
 column \code{Order} are left blank, samples will be ordered by their names.}
 
-\item{col_color}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{color} aesthetics in plots. At
-the NULL default, the column key \code{Color} will be used. If NA, bypasses
-the aesthetics (a means to bypass the look-up of column \code{Color} and
-handle duplication in aesthetics).}
-
-\item{col_fill}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{fill} aesthetics in plots. At
-the NULL default, the column key \code{Fill} will be used. If NA, bypasses
-the aesthetics (a means to bypass the look-up of column \code{Fill} and
-handle duplication in aesthetics).}
-
-\item{col_shape}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{shape} aesthetics in plots. At
-the NULL default, the column key \code{Shape} will be used. If NA, bypasses
-the aesthetics (a means to bypass the look-up of column \code{Shape} and
-handle duplication in aesthetics).}
-
-\item{col_size}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{size} aesthetics in plots. At
-the NULL default, the column key \code{Size} will be used. If NA, bypasses
-the aesthetics (a means to bypass the look-up of column \code{Size} and
-handle duplication in aesthetics).}
-
-\item{col_alpha}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{alpha} (transparency)
-aesthetics in plots. At the NULL default, the column key \code{Alpha} will
-be used. If NA, bypasses the aesthetics (a means to bypass the look-up of
-column \code{Alpha} and handle duplication in aesthetics).}
-
-\item{color_brewer}{Character string to the name of a color brewer for use in
-\href{https://ggplot2.tidyverse.org/reference/scale_brewer.html}{ggplot2::scale_color_brewer},
- i.e., \code{color_brewer = Set1}. At the NULL default, the setting in
-\code{ggplot2} will be used.}
-
-\item{fill_brewer}{Character string to the name of a color brewer for use in
-\href{https://ggplot2.tidyverse.org/reference/scale_brewer.html}{ggplot2::scale_fill_brewer},
- i.e., \code{fill_brewer = Spectral}. At the NULL default, the setting in
-\code{ggplot2} will be used.}
-
-\item{size_manual}{Numeric vector to the scale of sizes for use in
-\href{https://ggplot2.tidyverse.org/reference/scale_manual.html}{ggplot2::scale_size_manual},
- i.e., \code{size_manual = c(8, 12)}. At the NULL default, the setting in
-\code{ggplot2} will be used.}
-
-\item{shape_manual}{Numeric vector to the scale of shape IDs for use in
-\href{https://ggplot2.tidyverse.org/reference/scale_manual.html}{ggplot2::scale_shape_manual},
- i.e., \code{shape_manual = c(5, 15)}. At the NULL default, the setting in
-\code{ggplot2} will be used.}
-
-\item{alpha_manual}{Numeric vector to the scale of transparency of objects for
-use in
-\href{https://ggplot2.tidyverse.org/reference/scale_manual.html}{ggplot2::scale_alpha_manual}
- , i.e., \code{alpha_manual = c(.5, .9)}. At the NULL default, the setting
-in \code{ggplot2} will be used.}
-
-\item{choice}{Character string; the MDS method in \code{c("cmdscale",
-"isoMDS")}. The default is "cmdscale".}
+\item{choice}{Character string selecting `"cmdscale"` or `"isoMDS"`.
+Default is `"cmdscale"`.}
 
 \item{scale_log2r}{Logical; if TRUE, adjusts \code{log2FC} to the same scale
 of standard deviation across all samples. The default is TRUE. At
@@ -172,36 +116,25 @@ missing values will be used. The default is FALSE.}
 \item{impute_na}{Logical; if TRUE, data with the imputation of missing values
 will be used. The default is FALSE.}
 
-\item{dist_co}{Numeric; The cut-off in the absolute distance measured by
-\eqn{d = abs(x_i - x_j)}. Data pairs, \eqn{x_i} and \eqn{x_j}, with
-corresponding \eqn{d} smaller than \code{dist_co} will be excluded from
-distance calculations by \link[stats]{dist}. The default is no distance
-cut-off at \eqn{dist_co = log2(1)}.}
+\item{dist_co}{Numeric distance cutoff; feature pairs with absolute difference
+less than `dist_co` are excluded prior to distance calculation. Default is
+`log2(1)`.}
 
-\item{adjEucDist}{Logical; if TRUE, adjusts the inter-plex \code{Euclidean}
-distance by \eqn{1/sqrt(2)} at \code{method = "euclidean"}. The option
-\code{adjEucDist = TRUE} may be suitable when \code{reference samples} from
-each TMT plex undergo approximately the same sample handling process as the
-samples of interest. For instance, \code{reference samples} were split at
-the levels of protein lysates. Typically, \code{adjEucDist = FALSE} if
-\code{reference samples} were split near the end of a sample handling
-process, for instance, at the stages immediately before or after TMT
-labeling. Also see online
-\href{https://github.com/qzhang503/proteoQ}{README, section MDS} for a brief
-reasoning.}
+\item{adjEucDist}{Logical; if `TRUE`, scales inter-plex Euclidean distances
+by `1 / sqrt(2)` when `method = "euclidean"`. Default is `FALSE`.}
 
-\item{method}{Character string; the distance measure in one of c("euclidean",
-"maximum", "manhattan", "canberra", "binary") for \code{\link[stats]{dist}}.
-The default method is "euclidean".}
+\item{method}{Character string specifying the distance metric for
+`stats::dist()`, one of `"euclidean"`, `"maximum"`, `"manhattan"`,
+`"canberra"`, or `"binary"`. Default is `"euclidean"`.}
 
-\item{p}{Numeric; The power of the Minkowski distance in
-\code{\link[stats]{dist}}. The default is 2.}
+\item{p}{Numeric power parameter for Minkowski distance in `stats::dist()`.
+Default is `2`.}
 
-\item{k}{Numeric; The desired dimension for the solution passed to
-\code{\link[stats]{cmdscale}}. The default is 3.}
+\item{k}{Numeric dimension count passed to `stats::cmdscale()` or
+`MASS::isoMDS()`. Default is `3`.}
 
-\item{dimension}{Numeric; The desired dimension for pairwise visualization.
-The default is 2.}
+\item{dimension}{Numeric dimension count for pairwise plotting. Default is
+`2`.}
 
 \item{folds}{Not currently used. Integer; the degree of folding data into
 subsets. The default is one without data folding.}
@@ -217,11 +150,11 @@ variance by features (protein or peptide entries). The default is TRUE. Note
 the difference to data scaling with \code{scale_log2r} where log2FC are
 scaled by observations (samples).}
 
-\item{show_ids}{Logical; if TRUE, shows the sample IDs in \code{MDS/PCA}
-plots. The default is TRUE.}
+\item{show_ids}{Logical; if `TRUE`, displays sample IDs on MDS plots.
+Default is `TRUE`.}
 
-\item{show_ellipses}{Logical; if TRUE, shows the ellipses by sample groups
-according to \code{col_group}. The default is FALSE.}
+\item{show_ellipses}{Logical; if `TRUE`, draws group ellipses according to
+`col_group`. Default is `FALSE`.}
 
 \item{df}{The name of a primary data file. By default, it will be determined
 automatically after matching the types of data and analysis with an
@@ -248,29 +181,26 @@ image type will be determined by the extension of the file name.}
 i.e., theme_bw(), or a custom theme. At the NULL default, a system theme
 will be applied.}
 
-\item{...}{\code{filter_}: Variable argument statements for the row filtration
-against data in a primary file linked to \code{df}. See also
-\code{\link{normPSM}} for the format of \code{filter_} statements. \cr \cr
-Additional parameters for \code{ggsave}: \cr \code{width}, the width of
-plot; \cr \code{height}, the height of plot \cr \code{...}}
+\item{...}{`filter_` expressions for row filtering against primary data, plus
+`ggplot2::ggsave()` parameters such as `width` and `height`.}
 }
 \value{
-MDS plots.
+Invisibly returns the result of the `MDS` plotting runner from
+  `info_anal()`.
 }
 \description{
-\code{pepMDS} visualizes the multidimensional scaling (MDS) of peptide \code{log2FC}.
+`pepMDS` visualizes the multidimensional scaling (MDS) of peptide
+`log2FC` / log2 ratios via `info_anal()` and `plotMDS()`.
 
-\code{prnMDS} visualizes the multidimensional scaling (MDS) of protein
-\code{log2FC}.
+`prnMDS` computes and visualizes multidimensional scaling (MDS) of protein
+`log2FC` / log2 ratios via `info_anal()` and `plotMDS()`.
 }
 \details{
-An Euclidean distance matrix of \code{log2FC} is returned by
-\code{\link[stats]{dist}}, followed by a metric
-(\code{\link[stats]{cmdscale}}) or non-metric (\code{\link[MASS]{isoMDS}})
-MDS. The default is metric MDS with the input dissimilarities being euclidean
-distances. Note that the \code{center_features} alone will not affect the
-results of \code{\link[stats]{dist}}; it together with \code{scale_features}
-will be passed to \code{\link[base]{scale}}.
+A distance matrix of feature intensities or fold changes is computed via
+`stats::dist()`, followed by metric (`stats::cmdscale()`) or non-metric
+(`MASS::isoMDS()`) MDS. Note that `center_features` alone does not alter
+`stats::dist()` distances; together with `scale_features`, it controls
+`base::scale()` preprocessing.
 }
 \examples{
 \donttest{
@@ -525,63 +455,61 @@ prnMDS(
 }
 }
 \seealso{
-\emph{Metadata} \cr \code{\link{load_expts}} for metadata preparation
- and a reduced working example in data normalization \cr
+*Metadata* \cr
+[load_expts()] for metadata preparation and a reduced working example in
+data normalization \cr
 
- \emph{Data normalization} \cr \code{\link{normPSM}} for extended examples in
- PSM data normalization \cr \code{\link{PSM2Pep}} for extended examples in
- PSM to peptide summarization \cr \code{\link{mergePep}} for extended
- examples in peptide data merging \cr \code{\link{standPep}} for extended
- examples in peptide data normalization \cr \code{\link{Pep2Prn}} for
- extended examples in peptide to protein summarization \cr
- \code{\link{standPrn}} for extended examples in protein data normalization.
- \cr \code{\link{purgePSM}} and \code{\link{purgePep}} for extended examples
- in data purging \cr \code{\link{pepHist}} and \code{\link{prnHist}} for
- extended examples in histogram visualization. \cr \code{\link{extract_raws}}
- and \code{\link{extract_psm_raws}} for extracting MS file names \cr
+*Data normalization* \cr
+[normPSM()] for extended examples in PSM data normalization \cr
+[PSM2Pep()] for extended examples in PSM to peptide summarization \cr
+[mergePep()] for extended examples in peptide data merging \cr
+[standPep()] for extended examples in peptide data normalization \cr
+[Pep2Prn()] for extended examples in peptide to protein summarization \cr
+[standPrn()] for extended examples in protein data normalization \cr
+[purgePSM()] and [purgePep()] for extended examples in data purging \cr
+[pepHist()] and [prnHist()] for extended examples in histogram visualization
+\cr
+[extract_raws()] and [extract_psm_raws()] for extracting MS file names \cr
 
- \emph{Variable arguments of `filter_...`} \cr \code{\link{contain_str}},
- \code{\link{contain_chars_in}}, \code{\link{not_contain_str}},
- \code{\link{not_contain_chars_in}}, \code{\link{start_with_str}},
- \code{\link{end_with_str}}, \code{\link{start_with_chars_in}} and
- \code{\link{ends_with_chars_in}} for data subsetting by character strings
- \cr
+*Variable arguments of `filter_...`* \cr
+[contain_str()], [contain_chars_in()], [not_contain_str()],
+[not_contain_chars_in()], [start_with_str()], [end_with_str()],
+[start_with_chars_in()], and [ends_with_chars_in()] for data subsetting by
+character strings \cr
 
- \emph{Missing values} \cr \code{\link{pepImp}} and \code{\link{prnImp}} for
- missing value imputation \cr
+*Missing values* \cr
+[pepImp()] and [prnImp()] for missing value imputation \cr
 
- \emph{Informatics} \cr \code{\link{pepSig}} and \code{\link{prnSig}} for
- significance tests \cr \code{\link{pepVol}} and \code{\link{prnVol}} for
- volcano plot visualization \cr \code{\link{prnGSPA}} for gene set enrichment
- analysis by protein significance pVals \cr \code{\link{gspaMap}} for mapping
- GSPA to volcano plot visualization \cr \code{\link{prnGSPAHM}} for heat map
- and network visualization of GSPA results \cr \code{\link{prnGSVA}} for gene
- set variance analysis \cr \code{\link{prnGSEA}} for data preparation for
- online GSEA. \cr \code{\link{pepMDS}} and \code{\link{prnMDS}} for MDS
- visualization \cr \code{\link{pepPCA}} and \code{\link{prnPCA}} for PCA
- visualization \cr \code{\link{pepLDA}} and \code{\link{prnLDA}} for LDA
- visualization \cr \code{\link{pepHM}} and \code{\link{prnHM}} for heat map
- visualization \cr \code{\link{pepCorr_logFC}}, \code{\link{prnCorr_logFC}},
- \code{\link{pepCorr_logInt}} and \code{\link{prnCorr_logInt}}  for
- correlation plots \cr \code{\link{anal_prnTrend}} and
- \code{\link{plot_prnTrend}} for trend analysis and visualization \cr
- \code{\link{anal_pepNMF}}, \code{\link{anal_prnNMF}},
- \code{\link{plot_pepNMFCon}}, \code{\link{plot_prnNMFCon}},
- \code{\link{plot_pepNMFCoef}}, \code{\link{plot_prnNMFCoef}} and
- \code{\link{plot_metaNMF}} for NMF analysis and visualization \cr
+*Informatics* \cr
+[pepSig()] and [prnSig()] for significance tests \cr
+[pepVol()] and [prnVol()] for volcano plot visualization \cr
+[prnGSPA()] for gene set enrichment analysis by protein significance pVals \cr
+[prnGSPAMap()] for mapping GSPA to volcano plot visualization \cr
+[prnGSPAHM()] for heat map and network visualization of GSPA results \cr
+[prnGSVA()] for gene set variance analysis \cr
+[prnGSEA()] for data preparation for online GSEA \cr
+[pepMDS()] and [prnMDS()] for MDS visualization \cr
+[pepPCA()] and [prnPCA()] for PCA visualization \cr
+[pepLDA()] and [prnLDA()] for LDA visualization \cr
+[pepHM()] and [prnHM()] for heat map visualization \cr
+[pepCorr_logFC()], [prnCorr_logFC()], [pepCorr_logInt()], and
+[prnCorr_logInt()] for correlation plots \cr
+[anal_prnTrend()] and [plot_prnTrend()] for trend analysis and visualization
+\cr
+[anal_pepNMF()], [anal_prnNMF()], [plot_pepNMFCon()], [plot_prnNMFCon()],
+[plot_pepNMFCoef()], [plot_prnNMFCoef()], and [plot_metaNMF()] for NMF
+analysis and visualization \cr
 
- \emph{Custom databases} \cr \code{\link{Uni2Entrez}} for lookups between
- UniProt accessions and Entrez IDs \cr \code{\link{Ref2Entrez}} for lookups
- among RefSeq accessions, gene names and Entrez IDs \cr \code{\link{prepGO}}
- for
- \code{\href{http://current.geneontology.org/products/pages/downloads.html}{gene
-  ontology}} \cr \code{\link{prepMSig}} for
- \href{https://data.broadinstitute.org/gsea-msigdb/msigdb/release/7.0/}{molecular
-  signatures} \cr \code{\link{prepString}} and \code{\link{anal_prnString}}
- for STRING-DB \cr
+*Custom databases* \cr
+[Uni2Entrez()] for lookups between UniProt accessions and Entrez IDs \cr
+[Ref2Entrez()] for lookups among RefSeq accessions, gene names, and Entrez
+IDs \cr
+[prepGO()] for gene ontology downloads \cr
+[prepMSig()] for molecular signatures \cr
+[prepString()] and [anal_prnString()] for STRING-DB \cr
 
- \emph{Column keys in PSM, peptide and protein outputs} \cr
- system.file("extdata", "psm_keys.txt", package = "proteoQ") \cr
- system.file("extdata", "peptide_keys.txt", package = "proteoQ") \cr
- system.file("extdata", "protein_keys.txt", package = "proteoQ") \cr
+*Column keys in PSM, peptide, and protein outputs* \cr
+`system.file("extdata", "psm_keys.txt", package = "proteoQ")` \cr
+`system.file("extdata", "peptide_keys.txt", package = "proteoQ")` \cr
+`system.file("extdata", "protein_keys.txt", package = "proteoQ")`
 }

@@ -52,13 +52,11 @@ image type will be determined by the extension of the file name.}
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}
 
-\item{annot_cols}{A character vector of column keys in \code{expt_smry.xlsx}.
-The values under the selected keys will be used to color-code sample IDs on
-the top of the indicated plot. The default is NULL without column
-annotation.}
+\item{annot_cols}{Character vector of column keys in `expt_smry.xlsx` used
+to add column annotations at the top of the heat map. Default is `NULL`.}
 
-\item{annot_colnames}{A character vector of replacement name(s) to
-\code{annot_cols}. The default is NULL without name replacement.}
+\item{annot_colnames}{Character vector of replacement column names for
+`annot_cols`. Default is `NULL`.}
 
 \item{annot_rows}{A character vector of column keys that can be found from
 input files of \code{Peptide.txt}, \code{Protein.txt} etc. The values under

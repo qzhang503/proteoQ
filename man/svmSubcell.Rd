@@ -23,7 +23,7 @@ svmSubcell(
   levels_ref_compartments = NULL,
   type_supervision = c("both", "sole"),
   ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)),
-  adjust_weights = TRUE,
+  adjust_weights = FALSE,
   use_cache = FALSE,
   seed = 42,
   ...

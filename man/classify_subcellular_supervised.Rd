@@ -19,6 +19,7 @@ classify_subcellular_supervised(
   levels_subtype = NULL,
   col_score = c("loc_score", "purity"),
   type_supervision = c("both", "sole"),
+  transfer_svm = FALSE,
   qt = 0.75,
   choice = c("cmeans", "clara", "kmeans", "pam", "fanny"),
   min_prob_co = NA,
@@ -45,8 +46,8 @@ classify_subcellular_supervised(
 \code{"mouse"}, or \code{"rat"}) for identifying reference subcellular
 markers.}
 
-\item{n_clust}{Integer vector giving the range of cluster numbers to evaluate.
-Defaults to \code{16:36}.}
+\item{n_clust}{Integer vector giving the range of cluster numbers to
+evaluate. Defaults to \code{16:36}.}
 
 \item{df_ref}{Optional data frame of reference subcellular markers. See the
 package reference documentation for expected columns.}
@@ -57,8 +58,8 @@ Determined automatically when \code{NULL}.}
 
 \item{col_group}{Column name in the sample metadata defining data groups.}
 
-\item{levels_group}{Character vector specifying the ordering of data groups on
-the X-axis in visualizations. These represent pseudo-group levels, which
+\item{levels_group}{Character vector specifying the ordering of data groups
+on the X-axis in visualizations. These represent pseudo-group levels, which
 typically differ from experimental group levels based on sample fractions.}
 
 \item{col_fraction}{Column name specifying subcellular fractions.}
@@ -75,12 +76,16 @@ reference compartments.}
 (e.g., \code{c("Control", "Treated")}).}
 
 \item{col_score}{Character string specifying the score metric; one of
-\code{"loc_score"} (incorporates entropy effects) or \code{"purity"}
-(uses pseudo-fraction purity).}
+\code{"loc_score"} (incorporates entropy effects) or \code{"purity"} (uses
+pseudo-fraction purity).}
 
 \item{type_supervision}{Character string specifying supervision mode:
 \code{"both"} for supervised and unsupervised learning, or \code{"sole"}
 for supervised learning only.}
+
+\item{transfer_svm}{Logical; if \code{TRUE} and \code{type_supervision =
+"both"}, an SVM is used to assign proteins that were not classified by
+proteoQ top-feature labeling. Defaults to \code{FALSE}.}
 
 \item{qt}{Numeric quantile threshold of protein localization scores within a
 leading subcellular compartment used to assess compartment specificity.}
@@ -91,12 +96,12 @@ pseudo-fractions; one of \code{"cmeans"}, \code{"clara"}, \code{"kmeans"},
 
 \item{min_prob_co}{Minimum probability cutoff separating high- and
 low-probability profiles when \code{method_prob_co = "static"} and
-\code{type_supervision = "both"}. When \code{NA}, defaults to
-\code{min(2 / n_fracs, 0.5)}, where \code{n_fracs} is the number of unique
-experimental subcellular fractions.}
+\code{type_supervision = "both"}. When \code{NA}, defaults to \code{min(2 /
+n_fracs, 0.5)}, where \code{n_fracs} is the number of unique experimental
+subcellular fractions.}
 
-\item{method_prob_co}{Method for determining \code{min_prob_co} in
-supervised learning: \code{"static"} uses \code{min_prob_co} directly;
+\item{method_prob_co}{Method for determining \code{min_prob_co} in supervised
+learning: \code{"static"} uses \code{min_prob_co} directly;
 \code{"dynamic"} infers the cutoff from the data.}
 
 \item{threshold}{Numeric significance or filtering threshold passed
@@ -105,8 +110,8 @@ downstream.}
 \item{min_prot_n_peps}{Minimum integer number of detected peptides per
 protein required for inclusion.}
 
-\item{ranges}{Named list with \code{cost} and \code{gamma} numeric vectors for
-grid search with an SVM radial kernel.}
+\item{ranges}{Named list with \code{cost} and \code{gamma} numeric vectors
+for grid search with an SVM radial kernel.}
 
 \item{adjust_weights}{Logical; whether to adjust class weights using Bayesian
 priors.}
@@ -136,10 +141,10 @@ out rows with \code{NA} values.}
 Runs an end-to-end supervised and optional unsupervised subcellular
 classification workflow: prepares intensity/trend data, trains radial-kernel
 SVM models per subtype via \code{\link{svmSubcell}}, clusters predicted
-probabilities/localization scores via \code{\link{cluster_svmprobs}},
-joins sample group metadata via \code{\link{join_subcell_group}}, and
-summarizes/plots compartment scores via \code{\link{plot_prnSubcellular}}
-and \code{\link{plotTrend}}.
+probabilities/localization scores via \code{\link{cluster_svmprobs}}, joins
+sample group metadata via \code{\link{join_subcell_group}}, and
+summarizes/plots compartment scores via \code{\link{plot_prnSubcellular}} and
+\code{\link{plotTrend}}.
 }
 \examples{
 \donttest{
@@ -239,7 +244,7 @@ levels_pseudo_group <-
 n_clust <- 16:36
 min_prot_n_peps <- 2
 
-## 4.1 Initial unsupervised classification
+## 4.1 Initial classification
 ## SVM classification to assess marker qualities
 classify_subcellular_supervised(
   id = id,

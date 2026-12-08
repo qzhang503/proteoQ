@@ -17,6 +17,7 @@ plot_prnSubcellular(
   levels_subtype = NULL,
   tie_method = "none",
   type_supervision = c("sole", "both"),
+  transfer_svm = FALSE,
   qt = 0.5,
   min_prob_co = 0.2,
   method_prob_co = c("dynamic", "static"),

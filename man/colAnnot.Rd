@@ -12,13 +12,11 @@ colAnnot(
 )
 }
 \arguments{
-\item{annot_cols}{A character vector of column keys in \code{expt_smry.xlsx}.
-The values under the selected keys will be used to color-code sample IDs on
-the top of the indicated plot. The default is NULL without column
-annotation.}
+\item{annot_cols}{Character vector of column keys in `expt_smry.xlsx` used
+to add column annotations at the top of the heat map. Default is `NULL`.}
 
-\item{annot_colnames}{A character vector of replacement name(s) to
-\code{annot_cols}. The default is NULL without name replacement.}
+\item{annot_colnames}{Character vector of replacement column names for
+`annot_cols`. Default is `NULL`.}
 
 \item{annot_col_levels}{The levels of column annotation.}
 

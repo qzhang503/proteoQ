@@ -98,13 +98,11 @@ be used.}
 \item{complete_cases}{Logical; if TRUE, only cases that are complete with no
 missing values will be used. The default is FALSE.}
 
-\item{annot_cols}{A character vector of column keys in \code{expt_smry.xlsx}.
-The values under the selected keys will be used to color-code sample IDs on
-the top of the indicated plot. The default is NULL without column
-annotation.}
+\item{annot_cols}{Character vector of column keys in `expt_smry.xlsx` used
+to add column annotations at the top of the heat map. Default is `NULL`.}
 
-\item{annot_colnames}{A character vector of replacement name(s) to
-\code{annot_cols}. The default is NULL without name replacement.}
+\item{annot_colnames}{Character vector of replacement column names for
+`annot_cols`. Default is `NULL`.}
 
 \item{annot_col_levels}{The levels of annot_cols. For example, at
 \code{annot_cols = c("Color", "Shape")}, the corresponding levels are

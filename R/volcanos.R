@@ -1,101 +1,195 @@
 #' Volcano plots
-#' 
-#' @inheritParams info_anal
-#' @inheritParams prnVol
-#' @inheritParams prnGSPAMap
-#' @import limma stringr purrr dplyr   
-#' @importFrom magrittr %>% %T>% %$% %<>% 
+#'
+#' Generates volcano plots across one or more contrast formulas, optionally
+#' integrating gene-set enrichment (`GSPA`) cutoffs, highlights, and output
+#' directories.
+#'
+#' @param df Data frame or tibble containing quantitative values, sample/contrast
+#'   columns, and a `species` column.
+#' @param df2 Optional secondary data frame passed through to [byfml_volcano()].
+#' @param id Character scalar giving the column name in `df` used to set row
+#'   names (default `"gene"`).
+#' @param id_gspa Character scalar specifying the gene identifier type passed to
+#'   [load_dbs()] (default `"entrez"`).
+#' @param adjP Logical; if `TRUE`, uses adjusted p-values (`adjP`) in place of
+#'   raw `pVal` columns (default `FALSE`).
+#' @param topn_labels Non-negative numeric scalar specifying how many top
+#'   features to label on each plot (default `20`).
+#' @param add_id_table Logical; if `TRUE`, appends or includes an identifier
+#'   summary table in downstream plotting (default `TRUE`).
+#' @param anal_type Character label describing the analysis type passed to
+#'   [byfml_volcano()] (default `"Volcano"`).
+#' @param gspval_cutoff Numeric p-value cutoff (or vector recycled across
+#'   formulas) for gene-set significance (default `5e-2`).
+#' @param gslogFC_cutoff Numeric `log2` fold-change cutoff (or vector recycled
+#'   across formulas) for gene sets (default `log2(1.2)`).
+#' @param show_gspa_cutoff_lines Logical; if `TRUE`, draws gene-set cutoff lines
+#'   on the plot (default `TRUE`).
+#' @param topn_gsets Numeric scalar (or vector) limiting the number of top gene
+#'   sets displayed (default `Inf`).
+#' @param show_sig Character scalar controlling how significant features are
+#'   highlighted (default `"none"`).
+#' @param show_passed_only Logical; if `TRUE`, restricts display or filtering to
+#'   features passing cutoffs (default `TRUE`).
+#' @param fml_nms Optional character vector of formula names to match against
+#'   contrast columns in `df`.
+#' @param gset_nms Character vector of gene-set database names passed to
+#'   [load_dbs()], or `NULL` to skip loading gene sets (default `"go_sets"`).
+#' @param gset_ids Optional character vector of gene-set IDs or regex patterns
+#'   used to subset loaded gene sets.
+#' @param scale_log2r Logical; if `TRUE`, scales `log2` ratios in downstream
+#'   processing (default `TRUE`).
+#' @param complete_cases Logical; if `TRUE`, restricts analysis to complete cases
+#'   (default `FALSE`).
+#' @param impute_na Logical; if `TRUE`, imputes missing values downstream
+#'   (default `FALSE`).
+#' @param is_subcellular Logical; if `TRUE`, enables subcellular annotation
+#'   behavior downstream (default `FALSE`).
+#' @param filepath Optional output directory path where per-formula
+#'   subdirectories are created.
+#' @param filename Optional base filename passed to [byfml_volcano()].
+#' @param use_gl_bg Logical; if `TRUE`, uses a background layer in downstream
+#'   rendering (default `FALSE`).
+#' @param theme Optional `ggplot2` theme object; defaults to an internal
+#'   volcano plot theme when `NULL`.
+#' @param highlights Optional vector or specification of features to highlight.
+#' @param grids Optional grid specification passed to [byfml_volcano()].
+#' @param ... Additional arguments: named formula expressions (`~ ...`),
+#'   `filter_*` or `arrange_*` language expressions handled by
+#'   [filters_in_call()] and [arrangers_in_call()], or extra arguments
+#'   forwarded to [byfml_volcano()].
+#'
+#' @return Invisibly returns `NULL` after generating plots via [byfml_volcano()].
+#' @import limma stringr purrr dplyr ggplot2
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @export
 plotVolcano <- function(
-    df = NULL, df2 = NULL, id = "gene", id_gspa = "entrez", 
-    adjP = FALSE, topn_labels = 20, add_id_table = TRUE, anal_type = "Volcano", 
-    gspval_cutoff = 5E-2, gslogFC_cutoff = log2(1.2), 
-    show_gspa_cutoff_lines = TRUE, topn_gsets = Inf, show_sig = "none", 
-    show_passed_only = TRUE, fml_nms = NULL, gset_nms = "go_sets", 
-    gset_ids = NULL, scale_log2r = TRUE, complete_cases = FALSE, 
-    impute_na = FALSE, is_subcellular = FALSE, filepath = NULL, 
-    filename = NULL, use_gl_bg = FALSE, theme = NULL, highlights = NULL, 
-    grids = NULL, ...) 
-{
+    df = NULL, df2 = NULL, id = "gene", id_gspa = "entrez",
+    adjP = FALSE, topn_labels = 20, add_id_table = TRUE, anal_type = "Volcano",
+    gspval_cutoff = 5E-2, gslogFC_cutoff = log2(1.2),
+    show_gspa_cutoff_lines = TRUE, topn_gsets = Inf, show_sig = "none",
+    show_passed_only = TRUE, fml_nms = NULL, gset_nms = "go_sets",
+    gset_ids = NULL, scale_log2r = TRUE, complete_cases = FALSE,
+    impute_na = FALSE, is_subcellular = FALSE, filepath = NULL,
+    filename = NULL, use_gl_bg = FALSE, theme = NULL, highlights = NULL,
+    grids = NULL, ...) {
   options(warn = 1L)
   
   if (!requireNamespace("ggrepel", quietly = TRUE)) {
-    stop("\n================================================================", 
-         "\nNeed package \"ggrepel\" for this function to work.",
-         "\n================================================================")
+    stop(
+      "\n================================================================",
+      "\nNeed package \"ggrepel\" for this function to work.",
+      "\n================================================================"
+    )
   }
   
-  stopifnot(vapply(c(scale_log2r, complete_cases, impute_na, adjP), 
-                   rlang::is_logical, logical(1L)))
+  if (is.null(df) || !is.data.frame(df)) {
+    stop("'df' must be a non-null data frame or tibble.")
+  }
   
-  stopifnot(vapply(c(gspval_cutoff, gslogFC_cutoff, topn_gsets), 
-                   is.numeric, logical(1L)))
+  if (!id %in% names(df)) {
+    stop(sprintf("Column '%s' specified by 'id' was not found in 'df'.", id))
+  }
   
-  stopifnot(is.numeric(topn_labels), topn_labels >= 0L)
+  stopifnot(vapply(
+    c(scale_log2r, complete_cases, impute_na, adjP),
+    rlang::is_logical,
+    logical(1L)
+  ))
   
+  stopifnot(vapply(
+    c(gspval_cutoff, gslogFC_cutoff, topn_gsets),
+    is.numeric,
+    logical(1L)
+  ))
+  
+  stopifnot(is.numeric(topn_labels), length(topn_labels) == 1L, topn_labels >= 0L)
+  
+  df <- as.data.frame(df)
   rownames(df) <- df[[id]]
+  
   df <- df |>
     dplyr::select(
-      !dplyr::matches("I[0-9]{3}|log2_R[0-9]{3}|^.*\\.FC \\(.*\\)$"))
+      !dplyr::matches("I[0-9]{3}|log2_R[0-9]{3}|^.*\\.FC \\(.*\\)$")
+    )
   
   dots <- rlang::enexprs(...)
-  
-  dots <- concat_fml_dots(
-    fmls = dots[grepl("^\\s*~", dots)], 
-    fml_nms = fml_nms, 
-    dots = dots[!grepl("^\\s*~", dots)], 
+  is_fml_expr <- vapply(
+    dots,
+    function(x) rlang::is_formula(x) || (is.language(x) && grepl("^\\s*~", paste(deparse(x), collapse = ""))),
+    logical(1L)
   )
   
-  lang_dots    <- dots[unlist(lapply(dots, is.language))]
-  filter_dots  <- lang_dots[grepl("^filter_", names(lang_dots))]
-  arrange_dots <- lang_dots[grepl("^arrange_", names(lang_dots))]
-  select_dots  <- lang_dots[grepl("^select_", names(lang_dots))]
-  dots         <- dots[!dots %in% c(filter_dots, arrange_dots, select_dots)]
+  dots <- concat_fml_dots(
+    fmls = dots[is_fml_expr],
+    fml_nms = fml_nms,
+    dots = dots[!is_fml_expr]
+  )
+  
+  lang_dots <- dots[vapply(dots, is.language, logical(1L))]
+  dot_names <- names(lang_dots) %||% rep("", length(lang_dots))
+  
+  filter_dots <- lang_dots[grepl("^filter_", dot_names)]
+  arrange_dots <- lang_dots[grepl("^arrange_", dot_names)]
+  select_dots <- lang_dots[grepl("^select_", dot_names)]
+  
+  excluded_names <- unique(c(names(filter_dots), names(arrange_dots), names(select_dots)))
+  excluded_names <- excluded_names[nzchar(excluded_names)]
+  if (length(excluded_names)) {
+    dots <- dots[!names(dots) %in% excluded_names]
+  }
   
   df <- df |>
     filters_in_call(!!!filter_dots) |>
     arrangers_in_call(!!!arrange_dots)
   
-  rm(list = c("filter_dots", "arrange_dots", "select_dots"))
-  
   if (adjP) {
-    df <- df %>%
-      dplyr::select(-contains("pVal")) %>%
+    df <- df |>
+      dplyr::select(-dplyr::contains("pVal")) |>
       `names<-`(gsub("adjP", "pVal", names(.)))
   } else {
     df <- df |>
-      dplyr::select(-contains("adjP"))
+      dplyr::select(-dplyr::contains("adjP"))
   }
   
-  fmls <- dots[grepl("^\\s*~", dots)]
-  dots <- dots[!names(dots) %in% names(fmls)]
+  fml_mask <- vapply(
+    dots,
+    function(x) rlang::is_formula(x) || (is.language(x) && grepl("^\\s*~", paste(deparse(x), collapse = ""))),
+    logical(1L)
+  )
+  fmls <- dots[fml_mask]
+  dots <- dots[!fml_mask]
   
-  fml_nms <- names(df) %>% 
-    .[grepl("pVal", .)] %>% 
-    gsub("(.*)\\.pVal.*", "\\1", .) %>% 
-    unique() %>% 
-    .[. %in% names(fmls)]
+  avail_contrasts <- names(df)[grepl("pVal", names(df))] |>
+    gsub("(.*)\\.pVal.*", "\\1", x = _) |>
+    unique()
   
-  fmls <- fmls[names(fmls) %in% fml_nms]
-  fml_nms <- fml_nms[map_dbl(fml_nms, function (x) which(x == names(fmls)))]
+  fml_names <- names(fmls) %||% character(0)
+  fml_nms <- avail_contrasts[avail_contrasts %in% fml_names]
   
   if (!length(fml_nms)) {
     stop("No formula (names) matched to those in 'pepSig' or 'prnSig'.")
   }
   
-  purrr::walk(
-    file.path(filepath, fml_nms), 
-    function (x) dir.create(x, recursive = TRUE, showWarnings = FALSE))
+  fmls <- fmls[fml_nms]
+  fml_nms <- fml_nms[order(match(fml_nms, names(fmls)))]
   
-  col_ind <- fml_nms %>% 
-    purrr::map(function (x) grepl(paste0("^", x, "\\."), names(df))) %>%
-    `names<-`(paste0("nm_", seq_along(.))) %>% 
-    dplyr::bind_cols() %>%
-    rowSums() %>%
+  if (!is.null(filepath)) {
+    purrr::walk(
+      file.path(filepath, fml_nms),
+      function(x) dir.create(x, recursive = TRUE, showWarnings = FALSE)
+    )
+  }
+  
+  col_ind <- fml_nms |>
+    purrr::map(function(x) grepl(paste0("^", x, "\\."), names(df))) |>
+    `names<-`(paste0("nm_", seq_along(fml_nms))) |>
+    dplyr::bind_cols() |>
+    rowSums() |>
     magrittr::is_greater_than(0)
   
-  species <- unique(df$species) %>% 
-    .[!is.na(.)] %>% 
-    as.character()
+  species <- unique(df$species)
+  species <- as.character(species[!is.na(species)])
   
   if (!length(species)) {
     stop("Species information not found from input data.")
@@ -108,410 +202,647 @@ plotVolcano <- function(
   }
   
   if (!is.null(gset_ids)) {
-    gsets <-gsets[grepl(gset_ids, names(gsets))]
+    pattern <- paste(gset_ids, collapse = "|")
+    gsets <- gsets[grepl(pattern, names(gsets))]
     
     if (!length(gsets)) {
       stop("No matched 'gset_ids' from the current gene sets.")
     }
   }
   
-  proteoq_volcano_theme <- theme_bw() +
-    theme(
-      axis.text.x = element_text(angle = 0, vjust = 0.5, size = 24),
-      axis.ticks.x = element_blank(),
-      axis.text.y = element_text(angle = 0, vjust = 0.5, size = 24),
-      axis.title.x = element_text(colour = "black", size = 24),
-      axis.title.y = element_text(colour="black", size = 24),
-      plot.title = element_text(face = "bold", colour = "black", 
-                                size = 14, hjust = .5, vjust = .5),
-      
-      panel.grid.major.x = element_blank(),
-      panel.grid.minor.x = element_blank(),
-      panel.grid.major.y = element_blank(),
-      panel.grid.minor.y = element_blank(),
-      
-      strip.text.x = element_text(size = 16, colour = "black", angle = 0),
-      strip.text.y = element_text(size = 16, colour = "black", angle = 90),
-      
-      legend.key = element_rect(colour = NA, fill = 'transparent'),
-      legend.background = element_rect(colour = NA,  fill = "transparent"),
-      legend.position = "none",
-      legend.title = element_text(colour="black", size = 18),
-      legend.text = element_text(colour="black", size = 18),
-      legend.text.align = 0,
-      legend.box = NULL
-    )
-  
   if (is.null(theme)) {
-    theme <- proteoq_volcano_theme
+    theme <- ggplot2::theme_bw() +
+      ggplot2::theme(
+        axis.text.x = ggplot2::element_text(angle = 0, vjust = 0.5, size = 24),
+        axis.ticks.x = ggplot2::element_blank(),
+        axis.text.y = ggplot2::element_text(angle = 0, vjust = 0.5, size = 24),
+        axis.title.x = ggplot2::element_text(colour = "black", size = 24),
+        axis.title.y = ggplot2::element_text(colour = "black", size = 24),
+        plot.title = ggplot2::element_text(
+          face = "bold", colour = "black", size = 14, hjust = 0.5, vjust = 0.5
+        ),
+        panel.grid.major.x = ggplot2::element_blank(),
+        panel.grid.minor.x = ggplot2::element_blank(),
+        panel.grid.major.y = ggplot2::element_blank(),
+        panel.grid.minor.y = ggplot2::element_blank(),
+        strip.text.x = ggplot2::element_text(size = 16, colour = "black", angle = 0),
+        strip.text.y = ggplot2::element_text(size = 16, colour = "black", angle = 90),
+        legend.key = ggplot2::element_rect(colour = NA, fill = "transparent"),
+        legend.background = ggplot2::element_rect(colour = NA, fill = "transparent"),
+        legend.position = "none",
+        legend.title = ggplot2::element_text(colour = "black", size = 18),
+        legend.text = ggplot2::element_text(colour = "black", size = 18),
+        legend.text.align = 0,
+        legend.box = NULL
+      )
   }
   
-  if (length(fml_nms)) {
-    purrr::pwalk(list(fml_nms, 
-                      gspval_cutoff, 
-                      gslogFC_cutoff, 
-                      topn_gsets), 
-                 byfml_volcano, 
-                 df = df, 
-                 df2 = df2, 
-                 col_ind = col_ind, 
-                 id = id, 
-                 id_gspa = id_gspa, 
-                 filepath = filepath, 
-                 filename = filename, 
-                 adjP = adjP, 
-                 topn_labels = topn_labels, 
-                 anal_type = anal_type, 
-                 show_sig = show_sig, 
-                 show_passed_only = show_passed_only, 
-                 show_gspa_cutoff_lines = show_gspa_cutoff_lines, 
-                 # gset_nms = gset_nms, 
-                 gsets = gsets, 
-                 gset_ids = gset_ids, # an indictor of using custom entries
-                 is_subcellular = is_subcellular, 
-                 scale_log2r = scale_log2r, 
-                 complete_cases = complete_cases, 
-                 impute_na = impute_na, 
-                 highlights = highlights, 
-                 add_id_table = add_id_table, 
-                 grids = grids, 
-                 use_gl_bg = use_gl_bg, 
-                 theme = theme, 
-                 !!!dots)
-  }
-}
-
-
-#' Helper of comeplet cases.
-#' 
-#' @param df A data frame.
-pval_complete_cases <- function (df) 
-{
-  rows <- df %>% 
-    dplyr::select(grep("^pVal\\s+", names(.))) %>% 
-    complete.cases()
-  
-  if (sum(rows) == 0) 
-    stop("None of the cases are complete.")
-  
-  df[rows, ]
-}  
-
-
-#' Formula specific volcano plots
-#' 
-#' @inheritParams info_anal
-#' @inheritParams prnVol
-#' @inheritParams prnGSPAMap
-#' @inheritParams fml_gspa
-#' @import purrr dplyr 
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-byfml_volcano <- function (
-    fml_nm = NULL, gspval_cutoff, gslogFC_cutoff, topn_gsets, 
-    df, df2, col_ind, id, id_gspa = "entrez", filepath, filename, adjP = TRUE, 
-    topn_labels, add_id_table = TRUE, anal_type = "Volcano", show_sig = FALSE, 
-    show_passed_only = TRUE, show_gspa_cutoff_lines = TRUE, 
-    gsets = NULL, gset_ids = NULL, is_subcellular = FALSE, scale_log2r = TRUE, 
-    complete_cases = FALSE, impute_na = FALSE, highlights = NULL, 
-    grids = NULL, use_gl_bg = FALSE, theme = NULL, ...) 
-{
-  pat <- paste0("^", fml_nm, "\\.")
-  
-  df <- df |>
-    dplyr::select(dplyr::matches(pat)) |>
-    dplyr::rename_with(\(x) gsub(pat, "", x)) |>
-    dplyr::bind_cols(df[, !col_ind, drop = FALSE], x = _)
-  
-  if (complete_cases) {
-    df <- pval_complete_cases(df)
-  }
-  
-  byfile_plotVolcano(
-    df = df, df2 = df2, id = id, id_gspa = id_gspa, 
-    fml_nm = fml_nm, filepath = filepath, filename = filename, 
-    adjP = adjP, topn_labels = topn_labels, 
-    anal_type = anal_type, gsets = gsets, gset_ids = gset_ids, 
-    is_subcellular = is_subcellular, 
-    scale_log2r = scale_log2r, 
-    impute_na = impute_na)(
-      gspval_cutoff = gspval_cutoff, 
-      gslogFC_cutoff = gslogFC_cutoff, 
-      topn_gsets = topn_gsets, 
-      show_sig = show_sig, 
-      show_passed_only = show_passed_only, 
-      show_gspa_cutoff_lines = show_gspa_cutoff_lines, 
-      highlights = highlights, 
-      add_id_table = add_id_table, 
-      grids = grids, 
-      use_gl_bg = use_gl_bg, 
-      theme = theme, ...)
-}
-
-
-#' Plot volcanos
-#' 
-#' @inheritParams info_anal
-#' @inheritParams prnVol
-#' @inheritParams prnGSPAMap
-#' @inheritParams fml_gspa
-#' @import limma stringr purrr dplyr   
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-byfile_plotVolcano <- function(
-    df = NULL, df2 = NULL, id = "gene", id_gspa = "entrez", fml_nm = NULL, 
-    filepath = NULL, filename = NULL, adjP = FALSE, topn_labels = 20,
-    add_id_table = TRUE, anal_type = "Volcano", gsets = NULL, gset_ids = NULL, 
-    is_subcellular = FALSE, show_gspa_cutoff_lines = TRUE, scale_log2r = TRUE, 
-    impute_na = FALSE, highlights = NULL, use_gl_bg = FALSE, theme = NULL, 
-    ...) 
-{
-  contrast_groups <- names(df[grep("^log2Ratio\\s+\\(", names(df))]) %>%
-    gsub("^log2Ratio\\s+\\(|\\)$", "", .)
-  
-  if (anal_type %in% c("Volcano")) {
-    function(gspval_cutoff = 1, gslogFC_cutoff = 0, topn_gsets = 0, 
-             show_gspa_cutoff_lines = TRUE, 
-             show_sig = "none", show_passed_only = FALSE, highlights = NULL, 
-             add_id_table = TRUE, grids = NULL, use_gl_bg = FALSE, 
-             theme = NULL, ...) {
-      
-      rm(list = c("gspval_cutoff", "gslogFC_cutoff", "show_sig", 
-                  "show_gspa_cutoff_lines", "use_gl_bg"))
-      
-      fullVolcano(df = df, 
-                  id = id, 
-                  contrast_groups = contrast_groups,
-                  theme = theme, 
-                  fml_nm = fml_nm, 
-                  filepath = filepath, 
-                  filename = filename, 
-                  adjP = adjP, 
-                  topn_labels = topn_labels, 
-                  highlights = highlights, 
-                  add_id_table = add_id_table, 
-                  grids = grids, 
-                  is_subcellular = is_subcellular, 
-                  scale_log2r = scale_log2r, 
-                  impute_na = impute_na, 
-                  ...)
-    }
-  } else if (anal_type == "mapGSPA") 
-    function(gspval_cutoff = 5E-2, gslogFC_cutoff = log2(1.2), topn_gsets = Inf, 
-             show_gspa_cutoff_lines = TRUE, 
-             show_sig = "none", show_passed_only = TRUE, highlights = NULL, 
-             add_id_table = TRUE, grids = NULL, use_gl_bg = FALSE, 
-             theme = NULL, ...) {
-
-      if (is.null(fml_nm)) {
-        stop("`fml_nm` is required for `mapGSPA` volcano plots.")
-      }
-      
-      filepath_fml <- file.path(filepath, fml_nm)
-      in_names <- list.files(path = filepath_fml, pattern = "_GSPA_[ONZ].*\\.txt$")
-      
-      if (!length(in_names)) {
-        warning("No GSPA inputs under ", filepath_fml)
-        return(NULL)
-      }
-      
-      if (length(df2)) {
-        local({
-          if (grepl("_essmap|_essmeta|_resgreedy", df2)) {
-            stop("Do not use `_essmap`, `_essmeta` or `_resgreedy` for `df2`.")
-          }
-          
-          if (length(non_exists <- df2[df2 %in% in_names])) {
-            stop("Missing file(s): ", paste(non_exists, collapse = ", "))
-          }
-        })
-        
-        if (!length(df2)) {
-          stop("File(s) not found under \"", filepath_fml, "\".")
-        }
-      } else {
-        in_names <- in_names %>% 
-          .[!grepl("_essmap|_essmeta|_resgreedy", .)] %>% 
-          {if (impute_na) .[grepl("_impNA", .)] else .[!grepl("_impNA", .)]}
-        
-        if (is.na(scale_log2r)) {
-          in_names <- in_names[grepl("_GSPA_O", in_names)]
-        } else if (scale_log2r) {
-          in_names <- in_names[grepl("_GSPA_Z", in_names)]
-        } else {
-          in_names <- in_names[grepl("_GSPA_N", in_names)]
-        }
-        
-        if (!length(in_names)) {
-          stop("No inputs correspond to impute_na = ", impute_na, 
-               ", scale_log2r = ", scale_log2r, 
-               " at fml_nms = ", fml_nm)
-        }
-        
-        df2 <- in_names
-      }
-      
-      if (!is.null(grids)) {
-        contrast_groups <- contrast_groups[grids]
-      }
-      
-      ## plot data
-      purrr::walk(df2, gsVolcano, 
-                  df = df, 
-                  id = id, 
-                  contrast_groups = contrast_groups, 
-                  gsea_key = "term", 
-                  gsets = gsets,
-                  gset_ids = gset_ids, 
-                  id_gspa = id_gspa, 
-                  theme = theme, 
-                  fml_nm = fml_nm, 
-                  filepath = filepath, 
-                  filename = filename, 
-                  adjP = adjP, 
-                  topn_labels = topn_labels, 
-                  add_id_table = add_id_table, 
-                  show_sig = show_sig, 
-                  show_passed_only = show_passed_only, 
-                  gspval_cutoff = gspval_cutoff, 
-                  gslogFC_cutoff = gslogFC_cutoff, 
-                  show_gspa_cutoff_lines = show_gspa_cutoff_lines, 
-                  topn_gsets = topn_gsets, 
-                  is_subcellular = is_subcellular, 
-                  scale_log2r = scale_log2r, 
-                  impute_na = impute_na, 
-                  use_gl_bg = use_gl_bg, 
-                  ...)
-    }
-}
-
-
-#' Sets data for volcano plots.
-#' 
-#' @param x A contrast
-#' @param df A data frame
-#' @param keys Column keys.
-subset_volcano_df <- function (x, df, keys = c("pVal", "adjP", "log2Ratio"))
-{
-  nms <- names(df)
-  pat <- paste0(" (", x, ")")
-  
-  cols <- lapply(keys, function (key) 
-    grepl(paste0(key, pat), nms, fixed = TRUE) & grepl(paste0("^", key), nms)
+  purrr::pwalk(
+    list(fml_nms, gspval_cutoff, gslogFC_cutoff, topn_gsets),
+    byfml_volcano,
+    df = df,
+    df2 = df2,
+    col_ind = col_ind,
+    id = id,
+    id_gspa = id_gspa,
+    filepath = filepath,
+    filename = filename,
+    adjP = adjP,
+    topn_labels = topn_labels,
+    anal_type = anal_type,
+    show_sig = show_sig,
+    show_passed_only = show_passed_only,
+    show_gspa_cutoff_lines = show_gspa_cutoff_lines,
+    gsets = gsets,
+    gset_ids = gset_ids,
+    is_subcellular = is_subcellular,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = impute_na,
+    highlights = highlights,
+    add_id_table = add_id_table,
+    grids = grids,
+    use_gl_bg = use_gl_bg,
+    theme = theme,
+    !!!dots
   )
   
-  dfa <- df[, purrr::reduce(cols, `|`)] %>%
-    `colnames<-`(gsub("\\s+\\(.*\\)$", "", names(.))) %>%
+  invisible(NULL)
+}
+
+
+#' Filter to rows with complete p-values
+#'
+#' Subsets a data frame to rows that have non-missing (`!is.na()`) values across
+#' p-value columns.
+#'
+#' @param df A data frame or tibble containing p-value columns.
+#'
+#' @return A subset of `df` containing only rows with complete p-value entries.
+#' 
+#' @examples
+#' \dontest{
+#' dat <- data.frame(
+#'   gene = c("G1", "G2", "G3"),
+#'   pVal.A = c(0.01, NA, 0.04),
+#'   pVal.B = c(0.02, 0.05, 0.03)
+#' )
+#' proteoQ:::pval_complete_cases(dat)
+#' }
+#'
+#' @noRd
+pval_complete_cases <- function(df) {
+  if (!is.data.frame(df)) {
+    stop("'df' must be a data frame or tibble.")
+  }
+  
+  pval_cols <- grep("(^|\\.)pVal(\\s+|\\.|$)", names(df), value = TRUE)
+  if (!length(pval_cols)) {
+    stop("No p-value columns found in 'df'.")
+  }
+  
+  rows <- df |>
+    dplyr::select(dplyr::all_of(pval_cols)) |>
+    stats::complete.cases()
+  
+  if (!any(rows)) {
+    stop("None of the cases are complete.")
+  }
+  
+  df[rows, , drop = FALSE]
+}
+
+
+#' Formula-specific volcano plots
+#'
+#' Subsets contrast-specific columns for a single formula name (`fml_nm`),
+#' optionally filters to complete p-value cases, and invokes
+#' `byfile_plotVolcano()` to generate volcano plots.
+#'
+#' @param fml_nm Character scalar naming the contrast/formula prefix to extract
+#'   from `df`. Regex metacharacters in `fml_nm` are escaped automatically.
+#' @param gspval_cutoff Numeric p-value cutoff for gene-set significance.
+#' @param gslogFC_cutoff Numeric `log2` fold-change cutoff for gene sets.
+#' @param topn_gsets Numeric scalar limiting the number of top gene sets
+#'   displayed.
+#' @param df Data frame or tibble containing shared annotation columns and
+#'   contrast-prefixed columns (`<fml_nm>.<col>`).
+#' @param df2 Optional secondary data frame passed through to
+#'   `byfile_plotVolcano()`.
+#' @param col_ind Logical vector indicating contrast-specific columns in `df`
+#'   across formulas; non-matching columns (`!col_ind`) are retained as shared
+#'   columns.
+#' @param id Character scalar giving the column name in `df` used for
+#'   identifiers/row names.
+#' @param id_gspa Character scalar specifying the gene identifier type for gene
+#'   sets (default `"entrez"`).
+#' @param filepath Optional output directory path passed to
+#'   `byfile_plotVolcano()`.
+#' @param filename Optional base filename passed to `byfile_plotVolcano()`.
+#' @param adjP Logical; if `TRUE`, treats p-values as adjusted p-values
+#'   (default `FALSE`).
+#' @param topn_labels Non-negative numeric scalar specifying how many top
+#'   features to label.
+#' @param add_id_table Logical; if `TRUE`, includes an identifier summary table
+#'   (default `TRUE`).
+#' @param anal_type Character label describing the analysis type passed to
+#'   `byfile_plotVolcano()` (default `"Volcano"`).
+#' @param show_sig Logical or character indicator controlling significance
+#'   display (default `FALSE`).
+#' @param show_passed_only Logical; if `TRUE`, restricts display or filtering to
+#'   features passing cutoffs (default `TRUE`).
+#' @param show_gspa_cutoff_lines Logical; if `TRUE`, draws gene-set cutoff lines
+#'   (default `TRUE`).
+#' @param gsets Optional gene-set list/object passed to `byfile_plotVolcano()`.
+#' @param gset_ids Optional character vector of gene-set IDs passed to
+#'   `byfile_plotVolcano()`.
+#' @param is_subcellular Logical; if `TRUE`, enables subcellular annotation
+#'   behavior (default `FALSE`).
+#' @param scale_log2r Logical; if `TRUE`, scales `log2` ratios (default `TRUE`).
+#' @param complete_cases Logical; if `TRUE`, filters rows using
+#'   `pval_complete_cases()` (default `FALSE`).
+#' @param impute_na Logical; if `TRUE`, imputes missing values downstream
+#'   (default `FALSE`).
+#' @param highlights Optional vector or specification of features to highlight.
+#' @param grids Optional grid specification passed to `byfile_plotVolcano()`.
+#' @param use_gl_bg Logical; if `TRUE`, uses a background layer in downstream
+#'   rendering (default `FALSE`).
+#' @param theme Optional `ggplot2` theme object passed to `byfile_plotVolcano()`.
+#' @param ... Additional arguments forwarded to `byfile_plotVolcano()`.
+#'
+#' @inheritParams info_anal
+#' @inheritParams prnVol
+#' @inheritParams prnGSPAMap
+#' @inheritParams fml_gspa
+#'
+#' @return The result returned by the plotting closure from
+#'   `byfile_plotVolcano()`.
+#' @import purrr dplyr stringr
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @noRd
+byfml_volcano <- function(
+    fml_nm = NULL, gspval_cutoff, gslogFC_cutoff, topn_gsets,
+    df, df2, col_ind, id, id_gspa = "entrez", filepath, filename, adjP = FALSE,
+    topn_labels, add_id_table = TRUE, anal_type = "Volcano", show_sig = FALSE,
+    show_passed_only = TRUE, show_gspa_cutoff_lines = TRUE,
+    gsets = NULL, gset_ids = NULL, is_subcellular = FALSE, scale_log2r = TRUE,
+    complete_cases = FALSE, impute_na = FALSE, highlights = NULL,
+    grids = NULL, use_gl_bg = FALSE, theme = NULL, ...) {
+  if (is.null(fml_nm) || !is.character(fml_nm) || length(fml_nm) != 1L || !nzchar(fml_nm)) {
+    stop("'fml_nm' must be a non-empty character scalar.")
+  }
+  
+  if (!is.data.frame(df)) {
+    stop("'df' must be a data frame or tibble.")
+  }
+  
+  if (length(col_ind) != ncol(df) || !is.logical(col_ind)) {
+    stop("'col_ind' must be a logical vector with length equal to ncol(df).")
+  }
+  
+  pat <- paste0("^", stringr::str_escape(fml_nm), "\\.")
+  
+  fml_df <- df |>
+    dplyr::select(dplyr::matches(pat)) |>
+    dplyr::rename_with(\(x) sub(pat, "", x))
+  
+  out_df <- dplyr::bind_cols(df[, !col_ind, drop = FALSE], fml_df) |>
+    as.data.frame()
+  
+  if (!is.null(id) && id %in% names(out_df)) {
+    rownames(out_df) <- out_df[[id]]
+  }
+  
+  if (isTRUE(complete_cases)) {
+    out_df <- pval_complete_cases(out_df)
+    if (!is.null(id) && id %in% names(out_df)) {
+      rownames(out_df) <- out_df[[id]]
+    }
+  }
+  
+  plot_fn <- byfile_plotVolcano(
+    df = out_df,
+    df2 = df2,
+    id = id,
+    id_gspa = id_gspa,
+    fml_nm = fml_nm,
+    filepath = filepath,
+    filename = filename,
+    adjP = adjP,
+    topn_labels = topn_labels,
+    anal_type = anal_type,
+    gsets = gsets,
+    gset_ids = gset_ids,
+    is_subcellular = is_subcellular,
+    scale_log2r = scale_log2r,
+    impute_na = impute_na
+  )
+  
+  plot_fn(
+    gspval_cutoff = gspval_cutoff,
+    gslogFC_cutoff = gslogFC_cutoff,
+    topn_gsets = topn_gsets,
+    show_sig = show_sig,
+    show_passed_only = show_passed_only,
+    show_gspa_cutoff_lines = show_gspa_cutoff_lines,
+    highlights = highlights,
+    add_id_table = add_id_table,
+    grids = grids,
+    use_gl_bg = use_gl_bg,
+    theme = theme,
+    ...
+  )
+}
+
+
+#' Plot volcano plots by analysis mode
+#'
+#' Extracts contrast group names from `log2Ratio (...)` columns and returns a
+#' plotting closure configured for either standard volcano plots (`"Volcano"`)
+#' or gene-set enrichment volcano plots (`"mapGSPA"`).
+#'
+#' @param df Data frame or tibble containing quantitative and `log2Ratio (...)`
+#'   columns.
+#' @param df2 Optional character vector of GSPA input file names or secondary
+#'   data passed downstream.
+#' @param id Character scalar giving the feature identifier column name in `df`
+#'   (default `"gene"`).
+#' @param id_gspa Character scalar specifying the gene identifier type for gene
+#'   sets (default `"entrez"`).
+#' @param fml_nm Character scalar naming the formula/contrast subdirectory.
+#' @param filepath Output base directory path.
+#' @param filename Optional base output file name.
+#' @param adjP Logical; if `TRUE`, uses adjusted p-values (default `FALSE`).
+#' @param topn_labels Non-negative numeric scalar giving the number of top
+#'   features to label (default `20`).
+#' @param add_id_table Logical; if `TRUE`, includes an identifier summary table
+#'   (default `TRUE`).
+#' @param anal_type Character scalar selecting the plot mode: `"Volcano"` or
+#'   `"mapGSPA"` (default `"Volcano"`).
+#' @param gsets Optional gene-set collection passed to [gsVolcano()].
+#' @param gset_ids Optional character vector of gene-set IDs passed to
+#'   [gsVolcano()].
+#' @param is_subcellular Logical; if `TRUE`, enables subcellular annotation
+#'   behavior (default `FALSE`).
+#' @param show_gspa_cutoff_lines Logical; if `TRUE`, displays GSPA cutoff lines
+#'   (default `TRUE`).
+#' @param scale_log2r Logical (or `NA` for original scale in `"mapGSPA"`)
+#'   controlling `log2` ratio scaling (default `TRUE`).
+#' @param impute_na Logical; if `TRUE`, selects or applies imputed-NA outputs
+#'   (default `FALSE`).
+#' @param highlights Optional vector or specification of features to highlight.
+#' @param use_gl_bg Logical; if `TRUE`, uses a background layer in downstream
+#'   rendering (default `FALSE`).
+#' @param theme Optional `ggplot2` theme object.
+#' @param ... Additional arguments forwarded to [fullVolcano()] or [gsVolcano()].
+#'
+#' @return A function accepting cutoff, display, and `...` arguments that
+#'   executes [fullVolcano()] (for `anal_type = "Volcano"`) or [gsVolcano()]
+#'   (for `anal_type = "mapGSPA"`).
+#' @import limma stringr purrr dplyr
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @noRd
+byfile_plotVolcano <- function(
+    df = NULL, df2 = NULL, id = "gene", id_gspa = "entrez", fml_nm = NULL,
+    filepath = NULL, filename = NULL, adjP = FALSE, topn_labels = 20,
+    add_id_table = TRUE, anal_type = "Volcano", gsets = NULL, gset_ids = NULL,
+    is_subcellular = FALSE, show_gspa_cutoff_lines = TRUE, scale_log2r = TRUE,
+    impute_na = FALSE, highlights = NULL, use_gl_bg = FALSE, theme = NULL,
+    ...) {
+  if (is.null(df) || !is.data.frame(df)) {
+    stop("'df' must be a non-null data frame or tibble.")
+  }
+  
+  anal_type <- match.arg(anal_type, choices = c("Volcano", "mapGSPA"))
+  
+  contrast_groups <- names(df)[grep("^log2Ratio\\s+\\(", names(df))] |>
+    gsub("^log2Ratio\\s+\\(|\\)$", "", x = _)
+  
+  if (anal_type == "Volcano") {
+    return(function(
+    gspval_cutoff = 1, gslogFC_cutoff = 0, topn_gsets = 0,
+    show_gspa_cutoff_lines = TRUE,
+    show_sig = "none", show_passed_only = FALSE, highlights = NULL,
+    add_id_table = TRUE, grids = NULL, use_gl_bg = FALSE,
+    theme = NULL, ...) {
+      fullVolcano(
+        df = df,
+        id = id,
+        contrast_groups = contrast_groups,
+        theme = theme,
+        fml_nm = fml_nm,
+        filepath = filepath,
+        filename = filename,
+        adjP = adjP,
+        topn_labels = topn_labels,
+        highlights = highlights,
+        add_id_table = add_id_table,
+        grids = grids,
+        is_subcellular = is_subcellular,
+        scale_log2r = scale_log2r,
+        impute_na = impute_na,
+        ...
+      )
+    })
+  }
+  
+  function(
+    gspval_cutoff = 5E-2, gslogFC_cutoff = log2(1.2), topn_gsets = Inf,
+    show_gspa_cutoff_lines = TRUE,
+    show_sig = "none", show_passed_only = TRUE, highlights = NULL,
+    add_id_table = TRUE, grids = NULL, use_gl_bg = FALSE,
+    theme = NULL, ...) {
+    if (is.null(fml_nm) || !nzchar(fml_nm)) {
+      stop("`fml_nm` is required for `mapGSPA` volcano plots.")
+    }
+    
+    if (is.null(filepath) || !nzchar(filepath)) {
+      stop("`filepath` is required for `mapGSPA` volcano plots.")
+    }
+    
+    filepath_fml <- file.path(filepath, fml_nm)
+    in_names <- list.files(path = filepath_fml, pattern = "_GSPA_[ONZ].*\\.txt$")
+    
+    if (!length(in_names)) {
+      warning("No GSPA inputs under ", filepath_fml)
+      return(invisible(NULL))
+    }
+    
+    if (length(df2)) {
+      if (any(grepl("_essmap|_essmeta|_resgreedy", df2))) {
+        stop("Do not use `_essmap`, `_essmeta` or `_resgreedy` for `df2`.")
+      }
+      
+      non_exists <- df2[!df2 %in% in_names]
+      if (length(non_exists)) {
+        stop("Missing file(s): ", paste(non_exists, collapse = ", "))
+      }
+    } else {
+      in_names <- in_names[!grepl("_essmap|_essmeta|_resgreedy", in_names)]
+      in_names <- if (isTRUE(impute_na)) {
+        in_names[grepl("_impNA", in_names)]
+      } else {
+        in_names[!grepl("_impNA", in_names)]
+      }
+      
+      if (is.na(scale_log2r)) {
+        in_names <- in_names[grepl("_GSPA_O", in_names)]
+      } else if (isTRUE(scale_log2r)) {
+        in_names <- in_names[grepl("_GSPA_Z", in_names)]
+      } else {
+        in_names <- in_names[grepl("_GSPA_N", in_names)]
+      }
+      
+      if (!length(in_names)) {
+        stop(
+          "No inputs correspond to impute_na = ", impute_na,
+          ", scale_log2r = ", scale_log2r,
+          " at fml_nms = ", fml_nm
+        )
+      }
+      
+      df2 <- in_names
+    }
+    
+    if (!is.null(grids)) {
+      contrast_groups <- contrast_groups[grids]
+    }
+    
+    purrr::walk(
+      df2,
+      gsVolcano,
+      df = df,
+      id = id,
+      contrast_groups = contrast_groups,
+      gsea_key = "term",
+      gsets = gsets,
+      gset_ids = gset_ids,
+      id_gspa = id_gspa,
+      theme = theme,
+      fml_nm = fml_nm,
+      filepath = filepath,
+      filename = filename,
+      adjP = adjP,
+      topn_labels = topn_labels,
+      add_id_table = add_id_table,
+      show_sig = show_sig,
+      show_passed_only = show_passed_only,
+      gspval_cutoff = gspval_cutoff,
+      gslogFC_cutoff = gslogFC_cutoff,
+      show_gspa_cutoff_lines = show_gspa_cutoff_lines,
+      topn_gsets = topn_gsets,
+      is_subcellular = is_subcellular,
+      scale_log2r = scale_log2r,
+      impute_na = impute_na,
+      use_gl_bg = use_gl_bg,
+      ...
+    )
+  }
+}
+
+
+#' Subset data frame columns for a volcano plot contrast
+#'
+#' Extracts contrast-specific columns matching `keys` for contrast `x`, strips
+#' the trailing contrast suffix from those column names, attaches a `Contrast`
+#' column, and binds them with non-contrast columns from `df`.
+#'
+#' @param x Character scalar naming the target contrast (as it appears inside
+#'   parentheses, such as `"trt_vs_ctrl"` in `"log2Ratio (trt_vs_ctrl)"`).
+#' @param df Data frame or tibble containing contrast-specific and shared
+#'   columns.
+#' @param keys Character vector of column prefixes to extract for contrast `x`
+#'   (default `c("pVal", "adjP", "log2Ratio")`).
+#'
+#' @return A data frame containing shared columns from `df`, renamed
+#'   contrast-specific columns for `x`, and a `Contrast` column set to `x`.
+#'
+#' @examples
+#' \donttest{
+#' dat <- data.frame(
+#'   gene = c("G1", "G2"),
+#'   `pVal (A_vs_B)` = c(0.01, 0.20),
+#'   `log2Ratio (A_vs_B)` = c(1.5, -0.3),
+#'   `pVal (C_vs_B)` = c(0.04, 0.50),
+#'   `log2Ratio (C_vs_B)` = c(0.8, 0.1),
+#'   check.names = FALSE
+#' )
+#' proteoQ:::subset_volcano_df("A_vs_B", dat)
+#' }
+#'
+#' @noRd
+subset_volcano_df <- function(x, df, keys = c("pVal", "adjP", "log2Ratio")) {
+  if (missing(x) || !is.character(x) || length(x) != 1L || !nzchar(x)) {
+    stop("'x' must be a non-empty character scalar.")
+  }
+  
+  if (missing(df) || is.null(df) || !is.data.frame(df)) {
+    stop("'df' must be a non-null data frame or tibble.")
+  }
+  
+  if (!is.character(keys) || !length(keys)) {
+    stop("'keys' must be a non-empty character vector.")
+  }
+  
+  nms <- names(df)
+  suffix <- paste0(" (", x, ")")
+  
+  cols_list <- lapply(keys, function(key) {
+    grepl(paste0("^", stringr::str_escape(key)), nms) &
+      grepl(paste0(key, suffix), nms, fixed = TRUE)
+  })
+  sel_cols <- purrr::reduce(cols_list, `|`)
+  
+  if (!any(sel_cols)) {
+    stop(sprintf("No columns matched contrast '%s' for keys: %s", x, paste(keys, collapse = ", ")))
+  }
+  
+  dfa <- df[, sel_cols, drop = FALSE] |>
+    `colnames<-`(sub("\\s+\\([^()]*\\)$", "", names(.))) |>
     dplyr::mutate(Contrast = x)
   
-  pat_i <- lapply(keys, function (key) paste0("^", key, " "))
-  dfb <- df[, !grepl(paste(pat_i, collapse = "|"), nms), drop = FALSE]
+  pat_i <- paste0("^(", paste(stringr::str_escape(keys), collapse = "|"), ")\\s+\\(")
+  dfb <- df[, !grepl(pat_i, nms), drop = FALSE]
   
   dplyr::bind_cols(dfb, dfa)
 }
 
 
-#' Volcano plots for all proteins or peptides in a data set
-#' 
-#' @param contrast_groups The contrast groups defined under a formula at \code{fml_nm}.
-#' @inheritParams info_anal
-#' @inheritParams prnVol
-#' @inheritParams prnGSPAMap
-#' @inheritParams fml_gspa
+#' Volcano plots for all proteins or peptides in a dataset
+#'
+#' Builds multi-contrast volcano plots across `contrast_groups`, optionally
+#' applying subcellular filtering and feature highlights, saves the plot and
+#' summary `.rds` output, and writes Venn summaries via `summ_venn()`.
+#'
+#' @param df Data frame or tibble containing quantitative and contrast columns.
+#' @param id Character scalar giving the feature identifier column name in `df`
+#'   (default `"gene"`).
+#' @param contrast_groups Character vector of contrast groups defined under a
+#'   formula at `fml_nm`.
+#' @param theme Optional `ggplot2` theme object applied to the volcano plot.
+#' @param fml_nm Character scalar naming the formula/contrast subdirectory.
+#' @param filepath Output base directory path.
+#' @param filename Output file name (including extension) written under
+#'   `file.path(filepath, fml_nm)`.
+#' @param adjP Logical; if `TRUE`, defaults the y-axis label to adjusted
+#'   p-values (default `FALSE`).
+#' @param topn_labels Non-negative numeric scalar specifying how many top
+#'   features per contrast to label (default `20`).
+#' @param add_id_table Logical; if `TRUE`, labels points by `Index` and adds an
+#'   identifier lookup table via `geom_table()` (default `TRUE`).
+#' @param highlights Optional expression or list of length one evaluated against
+#'   `dfw` to select highlighted features.
+#' @param grids Optional index or logical vector used to subset
+#'   `contrast_groups`.
+#' @param is_subcellular Logical; if `TRUE`, annotates and subsets data using
+#'   subcellular localization metadata (default `FALSE`).
+#' @param scale_log2r Logical; if `TRUE`, scales `log2` ratios in subcellular
+#'   processing (default `TRUE`).
+#' @param impute_na Logical; if `TRUE`, passes imputed-NA state to subcellular
+#'   processing (default `FALSE`).
+#' @param ... Additional arguments, including optional plot parameters (`xco`,
+#'   `yco`, `title`, `x_label`, `y_label`, `nrow`, `xmin`, `xmax`, `ymin`,
+#'   `ymax`, `width`, `height`) and options forwarded to `ggsave()`.
+#'
+#' @return Invisibly returns the saved list of plot data and parameters.
 #' @import dplyr purrr ggplot2
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-#' @importFrom limma vennDiagram
-fullVolcano <- function(df = NULL, id = "gene", contrast_groups = NULL, 
-                        theme = NULL, fml_nm = NULL, filepath = NULL, 
-                        filename = NULL, adjP = FALSE, topn_labels = 20, 
-                        add_id_table = TRUE, 
-                        highlights = NULL, grids = NULL, is_subcellular = FALSE, 
-                        scale_log2r = TRUE, impute_na = FALSE, ...)
-{
-  dat_dir <- get_gl_dat_dir()
-  load(file = file.path(dat_dir, "label_scheme.rda"))
-  
-  if (is_subcellular) {
-    df <- local({
-      res_subcell <- add_subcell(
-        df= df, dat_dir = dat_dir, group_pep_by = id, 
-        is_subcellular = is_subcellular, scale_log2r = scale_log2r, 
-        impute_na = impute_na)
-      
-      df <- res_subcell[["df"]]
-      col_fraction <- res_subcell[["col_fraction"]]
-      col_subtype <- res_subcell[["col_subtype"]]
-      col_subgroup <- res_subcell[["col_group"]]
-      rm(list = "res_subcell")
-      
-      ans_fr <- check_gspa_subcellular(
-        fml_nm = fml_nm, dat_dir = dat_dir, label_scheme_sub = label_scheme, 
-        col_fraction = col_fraction, col_group = col_subgroup)
-      subcell_frac <- ans_fr[["frac"]]
-      subcell_grps <- ans_fr[["grp"]]
-      rm(list = "ans_fr")
-      
-      subcell_grps <- subcell_grps[subcell_grps %in% colnames(df)]
-      
-      # len == 1L -> single subcellular; any score > 0 -> TRUE, present
-      if (length(subcell_frac) == 1L && length(subcell_grps)) {
-        df <- df[purrr::reduce(df[, subcell_grps, drop = FALSE], `|`), ]
-      }
-      
-      df
-    })
-  }
-
-  dots  <- rlang::enexprs(...)
-  xco   <- if (is.null(dots[["xco"]])) 1.2 else dots[["xco"]]
-  yco   <- if (is.null(dots[["yco"]])) .05 else dots[["yco"]]
-  title <- dots[["title"]]
-  
-  x_label <- if (is.null(dots[["x_label"]])) {
-    expression("Ratio ("*log[2]*")")
-  }
-  else {
-    dots[["x_label"]]
-  }
-
-  y_label <- if (is.null(dots[["y_label"]])) {
-    if (adjP) 
-      expression("adjP ("*-log[10]*")") 
-    else 
-      expression("pVal ("*-log[10]*")")
-  } 
-  else {
-    dots[["y_label"]]
+fullVolcano <- function(
+    df = NULL, id = "gene", contrast_groups = NULL,
+    theme = NULL, fml_nm = NULL, filepath = NULL,
+    filename = NULL, adjP = FALSE, topn_labels = 20,
+    add_id_table = TRUE,
+    highlights = NULL, grids = NULL, is_subcellular = FALSE,
+    scale_log2r = TRUE, impute_na = FALSE, ...) {
+  if (is.null(df) || !is.data.frame(df)) {
+    stop("'df' must be a non-null data frame or tibble.")
   }
   
   if (!length(contrast_groups)) {
     stop("No constrasts available.")
   }
-
+  
+  if (is.null(filename) || !nzchar(filename)) {
+    stop("'filename' must be a non-empty character scalar.")
+  }
+  
   if (!is.null(grids)) {
     contrast_groups <- contrast_groups[grids]
   }
-
-  dfw <- lapply(contrast_groups, subset_volcano_df, df = df, 
-                keys = c("pVal", "adjP", "log2Ratio"))
   
-  local({
-    if (length(dfw) > 1L) {
-      ncols <- unlist(lapply(dfw, ncol))
+  dat_dir <- get_gl_dat_dir()
+  load(file = file.path(dat_dir, "label_scheme.rda"))
+  
+  if (isTRUE(is_subcellular)) {
+    df <- local({
+      res_subcell <- add_subcell(
+        df = df, dat_dir = dat_dir, group_pep_by = id,
+        is_subcellular = is_subcellular, scale_log2r = scale_log2r,
+        impute_na = impute_na
+      )
       
-      if (length(unique(ncols)) > 1L) {
-        stop("Uneven number of columns detected. ", "Please report the bug.")
-      }
-
-      nms <- lapply(dfw, names)
-      nms_1 <- nms[[1]]
-      nms_all <- unique(unlist(nms))
+      df_sub <- res_subcell[["df"]]
+      col_fraction <- res_subcell[["col_fraction"]]
+      col_subgroup <- res_subcell[["col_group"]]
       
-      if (length(nms_1) != length(nms_all)) {
-        stop("Uneven column names detected. ", "Please report the bug.")
+      ans_fr <- check_gspa_subcellular(
+        fml_nm = fml_nm, dat_dir = dat_dir, label_scheme_sub = label_scheme,
+        col_fraction = col_fraction, col_group = col_subgroup
+      )
+      subcell_frac <- ans_fr[["frac"]]
+      subcell_grps <- ans_fr[["grp"]]
+      subcell_grps <- subcell_grps[subcell_grps %in% colnames(df_sub)]
+      
+      if (length(subcell_frac) == 1L && length(subcell_grps)) {
+        df_sub <- df_sub[purrr::reduce(df_sub[, subcell_grps, drop = FALSE], `|`), , drop = FALSE]
       }
+      
+      df_sub
+    })
+  }
+  
+  dots <- rlang::enexprs(...)
+  xco <- if (is.null(dots[["xco"]])) 1.2 else eval(dots[["xco"]])
+  yco <- if (is.null(dots[["yco"]])) 0.05 else eval(dots[["yco"]])
+  title <- if (is.null(dots[["title"]])) NULL else eval(dots[["title"]])
+  
+  x_label <- if (is.null(dots[["x_label"]])) {
+    expression("Ratio (" * log[2] * ")")
+  } else {
+    eval(dots[["x_label"]])
+  }
+  
+  y_label <- if (is.null(dots[["y_label"]])) {
+    if (isTRUE(adjP)) {
+      expression("adjP (" * -log[10] * ")")
+    } else {
+      expression("pVal (" * -log[10] * ")")
     }
-  })
+  } else {
+    eval(dots[["y_label"]])
+  }
   
-  dfw <- do.call(rbind, dfw) %>%
+  dfw <- lapply(
+    contrast_groups,
+    subset_volcano_df,
+    df = df,
+    keys = c("pVal", "adjP", "log2Ratio")
+  )
+  
+  if (length(dfw) > 1L) {
+    ncols <- vapply(dfw, ncol, integer(1L))
+    if (length(unique(ncols)) > 1L) {
+      stop("Uneven number of columns detected. ", "Please report the bug.")
+    }
+    
+    nms <- lapply(dfw, names)
+    nms_1 <- nms[[1]]
+    nms_all <- unique(unlist(nms))
+    if (length(nms_1) != length(nms_all)) {
+      stop("Uneven column names detected. ", "Please report the bug.")
+    }
+  }
+  
+  dfw <- do.call(rbind, dfw) |>
     dplyr::mutate(
       Contrast = factor(Contrast, levels = contrast_groups),
       valence = ifelse(.data[["log2Ratio"]] > 0, "pos", "neg")
@@ -524,30 +855,26 @@ fullVolcano <- function(df = NULL, id = "gene", contrast_groups = NULL,
     dplyr::arrange(Contrast, pVal) |>
     dplyr::group_by(Contrast) |>
     dplyr::mutate(Index = dplyr::row_number()) |>
-    data.frame (check.names = FALSE)
+    data.frame(check.names = FALSE)
   
   if (!nrow(dfw_sub)) {
-    warning("No data for visualizaiton.")
-    return(NULL)
+    warning("No data for visualization.")
+    return(invisible(NULL))
   }
   
-  if(is.null(highlights)) {
-    dfw_high <- dfw_sub[0, ]
-  }
-  else {
+  if (is.null(highlights)) {
+    dfw_high <- dfw_sub[0, , drop = FALSE]
+  } else {
     if (!is.list(highlights)) {
       highlights <- list(highlights)
     }
-
+    
     if (length(highlights) > 1L) {
       stop("Single expression for `highlights`.")
     }
-
-    # rows <- eval(highlights[[1]], dfw_sub)
-    # dfw_high <- dfw_sub[rows, ] # possible that no highlights in dfw_sub
+    
     rows <- eval(highlights[[1]], dfw)
-    dfw_high <- dfw[rows, ] |>
-      # highlighters may not be in the data
+    dfw_high <- dfw[rows, , drop = FALSE] |>
       dplyr::filter(!is.na(.data[[id]]))
   }
   
@@ -555,1132 +882,1366 @@ fullVolcano <- function(df = NULL, id = "gene", contrast_groups = NULL,
   dfw_sub_top20 <- dfw_sub_top20 |>
     dplyr::group_by(Contrast) |>
     dplyr::top_n(n = -topn_labels, wt = pVal) |>
-    data.frame (check.names = FALSE)
-
-  # data table for labels
-  dt <- split(dfw_sub_top20, dfw_sub_top20[["Contrast"]])
-  dt <- dt |>
-    lapply(`[`, c("Index", id)) |>
-    lapply(to_csv_) |>
-    lapply(function (x) {
-      if(!grepl("\n", x)) x <- paste0(x,"\n1,\"NA\"") else x
-    })
-  dt <- do.call(rbind, dt)
-  dt <- data.frame(Contrast = contrast_groups, id = dt, 
-                   stringsAsFactors = FALSE) |>
-    dplyr::rename(!!rlang::sym(id) := id) |>
-    dplyr::mutate(Contrast = factor(Contrast, levels = contrast_groups))
-
+    data.frame(check.names = FALSE)
+  
+  dt_entries <- vapply(contrast_groups, function(ct) {
+    sub_ct <- dfw_sub_top20[dfw_sub_top20[["Contrast"]] == ct, c("Index", id), drop = FALSE]
+    csv_str <- to_csv_(sub_ct)
+    if (!grepl("\n", csv_str)) {
+      csv_str <- paste0(csv_str, "\n1,\"NA\"")
+    }
+    csv_str
+  }, character(1L))
+  
+  dt <- data.frame(
+    Contrast = factor(contrast_groups, levels = contrast_groups),
+    stringsAsFactors = FALSE
+  )
+  dt[[id]] <- dt_entries
+  
   fn_prefix <- tools::file_path_sans_ext(filename)
   myPalette <- c("#377EB8", "#E41A1C")
   
   tempdata <- if (nrow(dfw_high)) dfw_high else dfw_sub
-  dfw_greater <- tempdata[tempdata[["valence"]] == "pos", ]
-  dfw_less    <- tempdata[tempdata[["valence"]] == "neg", ]
-  rm(list = "tempdata")
-
-  ucont  <- unique(dfw$Contrast)
+  dfw_greater <- tempdata[tempdata[["valence"]] == "pos", , drop = FALSE]
+  dfw_less <- tempdata[tempdata[["valence"]] == "neg", , drop = FALSE]
+  
+  ucont <- unique(dfw$Contrast)
   nucont <- length(ucont)
   
   nrow <- if (is.null(dots$nrow)) {
     if (nucont > 3L) 2L else 1L
-  }
-  else {
-    dots$nrow
+  } else {
+    eval(dots$nrow)
   }
   stopifnot(nrow >= 1L)
-
+  
   if (is.null(dots$xmax)) {
-    xmax <- ceiling(pmax(abs(min(dfw$log2Ratio, na.rm = TRUE)), 
-                         max(dfw$log2Ratio, na.rm = TRUE)))
-  } 
-  else {
+    xmax <- ceiling(pmax(
+      abs(min(dfw$log2Ratio, na.rm = TRUE)),
+      max(dfw$log2Ratio, na.rm = TRUE)
+    ))
+  } else {
     xmax <- eval(dots$xmax)
   }
   
   if (xmax <= 0) {
-    warning("No data for visualizaiton.")
-    return(NULL)
+    warning("No data for visualization.")
+    return(invisible(NULL))
   }
-
-  if (is.null(dots$xmin)) { xmin <- -xmax } else { xmin <- eval(dots$xmin) }
+  
+  xmin <- if (is.null(dots$xmin)) -xmax else eval(dots$xmin)
   stopifnot(xmin < 0)
   
   if (is.null(dots$ymax)) {
     ymax <- ceiling(max(-log10(dfw$pVal), na.rm = TRUE)) * 1.1
-  } 
-  else {
+  } else {
     ymax <- eval(dots$ymax)
   }
   stopifnot(ymax > 0)
   
-  if (is.null(dots$ymin)) { ymin <- 0 } else { ymin <- eval(dots$ymin) }
+  ymin <- if (is.null(dots$ymin)) 0 else eval(dots$ymin)
   stopifnot(ymin < ymax)
   
-  if (FALSE) {
-    p <- ggplot() +
-      geom_point(data = dfw, mapping = aes(x = log2Ratio, y = -log10(pVal)), 
-                 size = 3, colour = "#252525", shape = 20, alpha = .5) +
-      geom_point(data = dfw_greater, mapping = aes(x = log2Ratio, y = -log10(pVal)), 
-                 size = 3, color = myPalette[2], shape = 20, alpha = .8) +
-      geom_point(data = dfw_less, mapping = aes(x = log2Ratio, y = -log10(pVal)), 
-                 size = 3, color = myPalette[1], shape = 20, alpha = .8) +
-      geom_hline(yintercept = -log10(yco), linetype = "longdash", linewidth = .5) +
-      geom_vline(xintercept = -log2(xco), linetype = "longdash", linewidth = .5) +
-      geom_vline(xintercept = log2(xco), linetype = "longdash", linewidth = .5) +
-      scale_x_continuous(limits = c(xmin, xmax)) +
-      scale_y_continuous(limits = c(ymin, ymax)) +
-      labs(title = title, x = x_label, y = y_label) +
-      theme
-  }
+  make_uid <- function(d) paste(d[[id]], d[["Contrast"]], sep = "\r")
+  dfw[["uid"]] <- make_uid(dfw)
+  dfw_greater[["uid"]] <- make_uid(dfw_greater)
+  dfw_less[["uid"]] <- make_uid(dfw_less)
   
-  dfw[["uid"]] <- paste0(dfw[[id]], dfw[["Contrast"]])
-  dfw_greater[["uid"]] <- paste0(dfw_greater[[id]], dfw_greater[["Contrast"]])
-  dfw_less[["uid"]] <- paste0(dfw_less[[id]], dfw_less[["Contrast"]])
-  
-  dfw <- dfw |> 
-    dplyr::filter(
-      !.data[["uid"]] %in% c(dfw_greater[["uid"]], dfw_less[["uid"]]))
+  dfw <- dfw |>
+    dplyr::filter(!.data[["uid"]] %in% c(dfw_greater[["uid"]], dfw_less[["uid"]]))
   
   p <- ggplot() +
-    geom_point(data = dfw, mapping = aes(x = log2Ratio, y = -log10(pVal)), 
-               size = 1.5, fill = "#252525", color = "#252525", shape = 21, 
-               alpha = .2, stroke = .5)
+    geom_point(
+      data = dfw,
+      mapping = aes(x = log2Ratio, y = -log10(pVal)),
+      size = 1.5, fill = "#252525", color = "#252525", shape = 21,
+      alpha = 0.2, stroke = 0.5
+    )
   
   if (is.null(highlights)) {
     p <- p +
       geom_point(
-        data = dfw_greater, 
-        mapping = aes(x = log2Ratio, y = -log10(pVal)), 
-        size = 2, fill = myPalette[2], color = "white", shape = 21, 
-        alpha = .6, stroke = .5) +
+        data = dfw_greater,
+        mapping = aes(x = log2Ratio, y = -log10(pVal)),
+        size = 2, fill = myPalette[2], color = "white", shape = 21,
+        alpha = 0.6, stroke = 0.5
+      ) +
       geom_point(
-        data = dfw_less, 
-        mapping = aes(x = log2Ratio, y = -log10(pVal)), 
-        size = 2, fill = myPalette[1], color = "white", shape = 21, 
-        alpha = .6, stroke = .5)
-  }
-  else {
+        data = dfw_less,
+        mapping = aes(x = log2Ratio, y = -log10(pVal)),
+        size = 2, fill = myPalette[1], color = "white", shape = 21,
+        alpha = 0.6, stroke = 0.5
+      )
+  } else {
+    if (!"mean_lint" %in% names(dfw_greater) || !"mean_lint" %in% names(dfw_less)) {
+      stop("Column 'mean_lint' is required when 'highlights' is non-null.")
+    }
+    
     p <- p +
       geom_point(
-        data = dfw_greater, 
-        mapping = aes(x = log2Ratio, y = -log10(pVal), size = mean_lint), 
-        fill = myPalette[2], color = "white", shape = 21, 
-        alpha = .6, stroke = .5) +
+        data = dfw_greater,
+        mapping = aes(x = log2Ratio, y = -log10(pVal), size = mean_lint),
+        fill = myPalette[2], color = "white", shape = 21,
+        alpha = 0.6, stroke = 0.5
+      ) +
       geom_point(
-        data = dfw_less, 
-        mapping = aes(x = log2Ratio, y = -log10(pVal), size = mean_lint), 
-        fill = myPalette[1], color = "white", shape = 21, 
-        alpha = .6, stroke = .5)
+        data = dfw_less,
+        mapping = aes(x = log2Ratio, y = -log10(pVal), size = mean_lint),
+        fill = myPalette[1], color = "white", shape = 21,
+        alpha = 0.6, stroke = 0.5
+      )
   }
-
+  
   p <- p +
-    geom_hline(yintercept = -log10(yco), linetype = "longdash", linewidth = .5) +
-    geom_vline(xintercept = -log2(xco), linetype = "longdash", linewidth = .5) +
-    geom_vline(xintercept = log2(xco), linetype = "longdash", linewidth = .5) +
+    geom_hline(yintercept = -log10(yco), linetype = "longdash", linewidth = 0.5) +
+    geom_vline(xintercept = -log2(xco), linetype = "longdash", linewidth = 0.5) +
+    geom_vline(xintercept = log2(xco), linetype = "longdash", linewidth = 0.5) +
     scale_x_continuous(limits = c(xmin, xmax)) +
     scale_y_continuous(limits = c(ymin, ymax)) +
     labs(title = title, x = x_label, y = y_label) +
     theme
   
-  key_label <- if (add_id_table) "Index" else id
-
-  if (nrow(dfw_sub_top20) & topn_labels) {
-    if (FALSE) {
-      p <- p + 
-        geom_text(
-          data = dfw_sub_top20, 
-          mapping = aes(x = log2Ratio, y = -log10(pVal), 
-                        label = !!rlang::sym(key_label), 
-                        color = !!rlang::sym(key_label)),
-          size = 3, alpha = .5, hjust = 0, nudge_x = 0.05, vjust = 0, 
-          nudge_y = 0.05, na.rm = TRUE)
-    }
-
-    p <- p + 
-      geom_text_repel(
-        data = dfw_sub_top20, 
+  key_label <- if (isTRUE(add_id_table)) "Index" else id
+  
+  if (nrow(dfw_sub_top20) > 0L && isTRUE(as.logical(topn_labels))) {
+    p <- p +
+      ggrepel::geom_text_repel(
+        data = dfw_sub_top20,
         mapping = aes(
-          x = log2Ratio, 
-          y = -log10(pVal), 
-          label = !!rlang::sym(key_label), 
+          x = log2Ratio,
+          y = -log10(pVal),
+          label = !!rlang::sym(key_label),
           color = !!rlang::sym(key_label)
         ),
-        size = 3, 
-        alpha = .5, 
+        size = 3,
+        alpha = 0.5,
         na.rm = TRUE,
-        
-        box.padding = 0.35,      # Padding around text box
-        point.padding = 0.5,     # Distance from data point
-        max.overlaps = Inf,      # Force all labels to show (default drops overlapping ones)
-        min.segment.length = 0   # Always draw connecting lines (set >0 to hide lines for close labels)
+        box.padding = 0.35,
+        point.padding = 0.5,
+        max.overlaps = Inf,
+        min.segment.length = 0
+      ) +
+      facet_wrap(~Contrast, nrow = nrow, labeller = label_value)
+    
+    if (isTRUE(add_id_table)) {
+      p <- p + geom_table(
+        data = dt,
+        aes(table = !!rlang::sym(id)),
+        x = -xmax * 0.85,
+        y = ymax / 2
       )
-    
-    p <- p + facet_wrap(~ Contrast, nrow = nrow, labeller = label_value)
-    
-    if (add_id_table) {
-      p <- p + geom_table(data = dt, aes(table = !!rlang::sym(id)), 
-                          x = -xmax*.85, y = ymax/2)
     }
-  } 
-  else {
-    p <- p + facet_wrap(~ Contrast, nrow = nrow, labeller = label_value)
+  } else {
+    p <- p + facet_wrap(~Contrast, nrow = nrow, labeller = label_value)
   }
   
-  if(is.null(dots$width)) {
-    width <- if (nrow > 1L) 6 * nucont/nrow + 1 else 6 * nucont/nrow
-  } 
-  else {
-    width <- eval(dots$width)
+  width <- if (is.null(dots$width)) {
+    if (nrow > 1L) 6 * nucont / nrow + 1 else 6 * nucont / nrow
+  } else {
+    eval(dots$width)
   }
   
-  height <- if(is.null(dots$height)) 6 * nrow else eval(dots$height)
-
+  height <- if (is.null(dots$height)) 6 * nrow else eval(dots$height)
+  
   ggsave_dots <- set_ggsave_dots(dots, c("filename", "plot", "width", "height"))
   
   rlang::eval_tidy(
-    rlang::quo(ggsave(filename = file.path(filepath, fml_nm, filename),
-                      plot = p, width = width, height = height, 
-                      !!!ggsave_dots)))
-
-  summ_venn(df = dfw_greater, id = id, contrast_groups = contrast_groups, 
-            filepath = filepath, direction = paste0(fn_prefix, "_greater"), 
-            fml_nm = fml_nm)
-  summ_venn(df = dfw_less, id = id, contrast_groups = contrast_groups, 
-            filepath = filepath, direction = paste0(fn_prefix, "_less"), 
-            fml_nm = fml_nm)
-  
-  saveRDS(
-    list(
-      data = dfw, 
-      greater = dfw_greater, 
-      less = dfw_less, 
-      topns = dfw_sub_top20, 
-      highlights = dfw_high, 
-      topn_labels = dt, 
-      palette = myPalette, 
-      xco = xco, 
-      yco = yco,
-      xmin = xmin, 
-      xmax = xmax,
-      ymin = ymin,
-      ymax = ymax, 
-      title = title, 
-      x_label = x_label,
-      y_label = y_label,
-      theme = theme
-    ), 
-    file.path(filepath, fml_nm, paste0(fn_prefix, ".rds"))
+    rlang::quo(ggsave(
+      filename = file.path(filepath, fml_nm, filename),
+      plot = p, width = width, height = height,
+      !!!ggsave_dots
+    ))
   )
+  
+  summ_venn(
+    df = dfw_greater, id = id, contrast_groups = contrast_groups,
+    filepath = filepath, direction = paste0(fn_prefix, "_greater"),
+    fml_nm = fml_nm
+  )
+  summ_venn(
+    df = dfw_less, id = id, contrast_groups = contrast_groups,
+    filepath = filepath, direction = paste0(fn_prefix, "_less"),
+    fml_nm = fml_nm
+  )
+  
+  out <- list(
+    data = dfw,
+    greater = dfw_greater,
+    less = dfw_less,
+    topns = dfw_sub_top20,
+    highlights = dfw_high,
+    topn_labels = dt,
+    palette = myPalette,
+    xco = xco,
+    yco = yco,
+    xmin = xmin,
+    xmax = xmax,
+    ymin = ymin,
+    ymax = ymax,
+    title = title,
+    x_label = x_label,
+    y_label = y_label,
+    theme = theme
+  )
+  
+  saveRDS(out, file.path(filepath, fml_nm, paste0(fn_prefix, ".rds")))
+  invisible(out)
 }
 
 
-#' Venn counts.
-#' 
-#' @param df A data frame.
-#' @param id ID.
-#' @param contrast_groups Contrast groups
-#' @param max_size The maximum number of contrast groups.
+#' Summarize Venn counts and per-contrast statistics
+#'
+#' Builds a binary presence/absence matrix across `contrast_groups` for all
+#' identifiers in `df`, generates a Venn diagram via `plot_venn()`, and writes
+#' a combined table of membership indicators and per-contrast `pVal` and
+#' `log2Ratio` values to disk.
+#'
+#' @param df Data frame or tibble containing identifier, `Contrast`, `pVal`,
+#'   and `log2Ratio` columns.
+#' @param id Character scalar giving the feature identifier column name in `df`.
+#' @param contrast_groups Character vector of contrast group names to include
+#'   in the Venn summary.
+#' @param filepath Output base directory path.
+#' @param direction Character label indicating direction or subset prefix (for
+#'   example, `"greater"` or `"less"`) used in output file naming.
+#' @param fml_nm Character scalar naming the formula/contrast subdirectory.
+#' @param max_size Integer scalar giving the maximum allowed number of contrast
+#'   groups before skipping Venn generation (default `20L`).
+#'
 #' @inheritParams plot_venn
-summ_venn <- function(df, id, contrast_groups, filepath, direction, fml_nm, 
-                      max_size = 20L) 
-{
+#'
+#' @return Invisibly returns the merged summary data frame written to
+#'   `<direction>_venn.txt`, or `NULL` when `length(contrast_groups) > max_size`
+#'   or `df` has no valid identifiers.
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @noRd
+summ_venn <- function(df, id, contrast_groups, filepath, direction, fml_nm,
+                      max_size = 20L) {
+  if (missing(df) || is.null(df) || !is.data.frame(df)) {
+    stop("'df' must be a non-null data frame or tibble.")
+  }
+  
+  if (missing(id) || !is.character(id) || length(id) != 1L || !nzchar(id)) {
+    stop("'id' must be a non-empty character scalar.")
+  }
+  
+  req_cols <- c(id, "Contrast", "pVal", "log2Ratio")
+  missing_cols <- setdiff(req_cols, names(df))
+  if (length(missing_cols)) {
+    stop("Missing required column(s) in 'df': ", paste(missing_cols, collapse = ", "))
+  }
+  
+  if (missing(filepath) || is.null(filepath) || !nzchar(filepath)) {
+    stop("'filepath' must be a non-empty character scalar.")
+  }
+  
+  if (missing(direction) || !is.character(direction) || length(direction) != 1L || !nzchar(direction)) {
+    stop("'direction' must be a non-empty character scalar.")
+  }
+  
+  if (missing(fml_nm) || is.null(fml_nm) || !is.character(fml_nm) || length(fml_nm) != 1L || !nzchar(fml_nm)) {
+    stop("'fml_nm' must be a non-empty character scalar.")
+  }
+  
   len <- length(contrast_groups)
+  if (!len) {
+    warning("No contrast groups provided to summ_venn().")
+    return(invisible(NULL))
+  }
   
   if (len > max_size) {
     message("The number of contrasts is more than ", max_size, ".")
-    return(NULL)
+    return(invisible(NULL))
   }
   
-  universe <- sort(unique(df[[id]]))
-
-  Counts <- matrix(0, nrow = length(universe), ncol = len) %>%
-    `rownames<-`(universe) %>%
-    `colnames<-`(contrast_groups)
+  valid_ids <- df[[id]]
+  valid_ids <- valid_ids[!is.na(valid_ids) & nzchar(as.character(valid_ids))]
+  universe <- sort(unique(as.character(valid_ids)))
+  
+  if (!length(universe)) {
+    warning("No non-missing identifiers found in column '", id, "'.")
+    return(invisible(NULL))
+  }
+  
+  counts <- matrix(
+    0L,
+    nrow = length(universe),
+    ncol = len,
+    dimnames = list(universe, contrast_groups)
+  )
   
   others <- vector("list", len)
   names(others) <- contrast_groups
   
-  for (Group in contrast_groups) {
-    df2 <- dplyr::filter(df, Contrast == Group)
-    ids <- df2[[id]]
-    Counts[, Group] <- rownames(Counts) %in% ids
+  for (grp in contrast_groups) {
+    df_grp <- df[as.character(df[["Contrast"]]) == grp, c(id, "pVal", "log2Ratio"), drop = FALSE]
+    df_grp[[id]] <- as.character(df_grp[[id]])
+    df_grp <- df_grp[!is.na(df_grp[[id]]) & nzchar(df_grp[[id]]), , drop = FALSE]
+    df_grp <- df_grp[!duplicated(df_grp[[id]]), , drop = FALSE]
     
-    nm_p <- paste0(fml_nm, ".", "pVal (", Group, ")")
-    nm_r <- paste0(fml_nm, ".", "log2Ratio (", Group, ")")
+    counts[, grp] <- as.integer(rownames(counts) %in% df_grp[[id]])
     
-    others[[Group]] <- df2[, c(id, "pVal", "log2Ratio")] %>% 
+    nm_p <- paste0(fml_nm, ".pVal (", grp, ")")
+    nm_r <- paste0(fml_nm, ".log2Ratio (", grp, ")")
+    
+    others[[grp]] <- df_grp |>
       dplyr::rename(!!nm_p := pVal, !!nm_r := log2Ratio)
   }
   
-  plot_venn(Counts, filepath, direction, fml_nm)
+  plot_venn(counts, filepath, direction, fml_nm)
   
-  ans <- local({
-    a <- Counts %>% 
-      data.frame(check.names = FALSE) %>% 
-      tibble::rownames_to_column(id)
-    
-    b <- others %>% 
-      purrr::reduce(dplyr::full_join, by = id)
-    
-    dplyr::left_join(a, b, by = id) %T>% 
-      readr::write_tsv(file.path(filepath, fml_nm, paste0(direction, "_venn.txt")))
-  })
+  counts_tbl <- counts |>
+    as.data.frame(check.names = FALSE) |>
+    tibble::rownames_to_column(id)
+  
+  stats_tbl <- purrr::reduce(others, dplyr::full_join, by = id)
+  
+  out_path <- file.path(filepath, fml_nm, paste0(direction, "_venn.txt"))
+  ans <- dplyr::left_join(counts_tbl, stats_tbl, by = id)
+  readr::write_tsv(ans, out_path)
   
   invisible(ans)
 }
 
 
-#' Plots Venn.
-#' 
-#' @param Counts Counts from \link{summ_venn}.
-#' @param filepath A file path.
-#' @param direction A direction of up or down.
-#' @param fml_nm Formula name.
-plot_venn <- function(Counts, filepath, direction, fml_nm) 
-{
-  if (is.null(Counts))
-    return(NULL)
-
-  myPalette <- brewer.pal(n = 9, name = "Set1")
-  Width <- 3
-  Height <- 3
-  fn_prefix <- paste0(direction, "_venn")
-  
-  if (FALSE) {
-    write.table(Counts, file.path(filepath, fml_nm, paste0(fn_prefix, ".txt")), 
-                sep = "\t", col.names = TRUE, row.names = TRUE, quote = FALSE)
+#' Plot Venn diagrams from count matrices
+#'
+#' Draws a Venn diagram using `limma::vennDiagram()` and saves it as a PNG
+#' file under `file.path(filepath, fml_nm)`.
+#'
+#' @param Counts Binary or logical count matrix of set memberships from
+#'   [summ_venn()], with features as rows and contrast groups as columns.
+#' @param filepath Output base directory path.
+#' @param direction Character label indicating direction or subset prefix (such
+#'   as `"greater"` or `"less"`).
+#' @param fml_nm Character scalar naming the formula/contrast subdirectory.
+#'
+#' @return Invisibly returns `NULL` after writing the PNG file, or `NULL` when
+#'   `Counts` is `NULL`, empty, or has more than 5 columns.
+#' @noRd
+plot_venn <- function(Counts, filepath, direction, fml_nm) {
+  if (is.null(Counts)) {
+    return(invisible(NULL))
   }
-
+  
+  if (!is.matrix(Counts) && !is.data.frame(Counts)) {
+    stop("'Counts' must be a matrix or data frame.")
+  }
+  
+  Counts <- as.matrix(Counts)
+  
+  if (nrow(Counts) == 0L || ncol(Counts) == 0L) {
+    warning("No rows or columns in 'Counts' to plot Venn diagram.")
+    return(invisible(NULL))
+  }
+  
   if (ncol(Counts) > 5L) {
     warning("No Venn diagrams with more than 5 groups.")
-    return(NULL)
+    return(invisible(NULL))
   }
   
-  png(file.path(filepath, fml_nm, paste0(fn_prefix, ".png")), 
-      width = Width, height = Height, units = "in", res = 300)
-  limma::vennDiagram(limma::vennCounts(Counts), circle.col = myPalette, cex = .5)
-  dev.off()
+  if (is.null(filepath) || !nzchar(filepath)) {
+    stop("'filepath' must be a non-empty character scalar.")
+  }
+  
+  if (is.null(fml_nm) || !nzchar(fml_nm)) {
+    stop("'fml_nm' must be a non-empty character scalar.")
+  }
+  
+  if (is.null(direction) || !nzchar(direction)) {
+    stop("'direction' must be a non-empty character scalar.")
+  }
+  
+  n_cols <- ncol(Counts)
+  palette_n <- max(3L, min(9L, n_cols))
+  circle_cols <- RColorBrewer::brewer.pal(n = palette_n, name = "Set1")[seq_len(n_cols)]
+  
+  out_dir <- file.path(filepath, fml_nm)
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+  out_file <- file.path(out_dir, paste0(direction, "_venn.png"))
+  
+  grDevices::png(out_file, width = 3, height = 3, units = "in", res = 300)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  
+  limma::vennDiagram(
+    limma::vennCounts(Counts),
+    circle.col = circle_cols,
+    cex = 0.5
+  )
+  
+  invisible(NULL)
 }
 
-#' Helper of volcano plots of protein \code{log2FC} under given gene sets
+
+#' Helper for gene-set volcano plots of protein or peptide log2 fold changes
 #'
+#' Loads saved `prnGSPA` call parameters and enrichment results for a formula
+#' and GSPA result file, filters gene sets and features, and dispatches
+#' per-term volcano plots via `plot_gspa_volcano()`.
+#'
+#' @param df2 Character scalar naming the GSPA result file (`.txt`) under
+#'   `file.path(filepath, fml_nm)`.
+#' @param df Data frame or tibble containing quantitative and contrast columns.
+#' @param id Character scalar giving the feature identifier column name in `df`
+#'   (default `"gene"`).
+#' @param contrast_groups Character vector of contrast groups defined under
+#'   `fml_nm`.
 #' @param gsea_key Character string; the column key indicating the terms of gene
-#'   sets.
-#' @param gsets The gene sets.
-#' @param show_passed_only Logical; if TRUE, only visualize pathways that have
-#'   passed a significant threshold.
-#' @inheritParams info_anal
-#' @inheritParams prnVol
-#' @inheritParams prnGSPAMap
-#' @inheritParams fml_gspa
-#' @inheritParams fullVolcano
+#'   sets (default `"term"`).
+#' @param gsets Named list or collection of gene sets keyed by term name.
+#' @param gset_ids Optional character vector of gene-set IDs or regex patterns
+#'   used to filter `gsea_res$term`.
+#' @param id_gspa Character scalar specifying the gene identifier type for gene
+#'   sets (default `"entrez"`).
+#' @param fml_nm Character scalar naming the formula/contrast subdirectory.
+#' @param filepath Output base directory path.
+#' @param filename Base output filename.
+#' @param adjP Logical; if `TRUE`, uses adjusted p-values for axis labeling
+#'   (default `FALSE`).
+#' @param topn_labels Non-negative numeric scalar giving the number of top
+#'   features per contrast to label (default `20`).
+#' @param add_id_table Logical; if `TRUE`, includes an identifier lookup table
+#'   (default `TRUE`).
+#' @param show_sig Character scalar or indicator controlling significance display
+#'   (default `"none"`).
+#' @param show_passed_only Logical; if `TRUE`, only visualize pathways that have
+#'   passed a significant threshold (default `TRUE`).
+#' @param gspval_cutoff Numeric gene-set p-value cutoff (default `1e-6`).
+#' @param gslogFC_cutoff Numeric gene-set `log2` fold-change cutoff (default
+#'   `log2(1.2)`).
+#' @param show_gspa_cutoff_lines Logical; if `TRUE`, draws GSPA cutoff lines
+#'   (default `TRUE`).
+#' @param topn_gsets Numeric scalar limiting the number of top gene sets
+#'   plotted (default `Inf`).
+#' @param is_subcellular Logical; if `TRUE`, applies subcellular filtering and
+#'   annotation (default `FALSE`).
+#' @param scale_log2r Logical; if `TRUE`, scales `log2` ratios in subcellular
+#'   processing (default `TRUE`).
+#' @param impute_na Logical; if `TRUE`, passes imputed-NA state to subcellular
+#'   processing (default `FALSE`).
+#' @param theme Optional `ggplot2` theme object.
+#' @param use_gl_bg Logical; if `TRUE`, uses a background layer in downstream
+#'   plotting (default `FALSE`).
+#' @param ... Additional arguments, including optional axis/cutoff overrides
+#'   (`xco`, `yco`, `x_label`, `y_label`), `filter2_*` / `arrange2_*`
+#'   expressions, and arguments forwarded to `plot_gspa_volcano()`.
+#'
+#' @return Invisibly returns the list of plot outputs from `lapply()`, or
+#'   `NULL` when no GSPA terms or features remain to plot.
 #' @import dplyr ggplot2
 #' @importFrom magrittr %>% %T>% %$% %<>%
 gsVolcano <- function(
-    df2 = NULL, df = NULL, id = "gene", contrast_groups = NULL, 
-    gsea_key = "term", gsets = NULL, gset_ids = NULL, id_gspa = "entrez", 
-    fml_nm = NULL, filepath = NULL, filename = NULL, adjP = FALSE, 
-    topn_labels = 20, add_id_table = TRUE, show_sig = "none", 
-    show_passed_only = TRUE, gspval_cutoff = 1E-6, gslogFC_cutoff = log2(1.2), 
-    show_gspa_cutoff_lines = TRUE, topn_gsets = Inf, is_subcellular = FALSE, 
+    df2 = NULL, df = NULL, id = "gene", contrast_groups = NULL,
+    gsea_key = "term", gsets = NULL, gset_ids = NULL, id_gspa = "entrez",
+    fml_nm = NULL, filepath = NULL, filename = NULL, adjP = FALSE,
+    topn_labels = 20, add_id_table = TRUE, show_sig = "none",
+    show_passed_only = TRUE, gspval_cutoff = 1E-6, gslogFC_cutoff = log2(1.2),
+    show_gspa_cutoff_lines = TRUE, topn_gsets = Inf, is_subcellular = FALSE,
     scale_log2r = TRUE, impute_na = FALSE, theme = NULL, use_gl_bg = FALSE,
-    ...) 
-{
+    ...) {
   options(warn = 1L)
+  
+  if (is.null(df) || !is.data.frame(df)) {
+    stop("'df' must be a non-null data frame or tibble.")
+  }
+  
+  if (is.null(df2) || !is.character(df2) || length(df2) != 1L || !nzchar(df2)) {
+    stop("'df2' must be a non-empty character scalar naming a GSPA file.")
+  }
+  
+  if (is.null(fml_nm) || !nzchar(fml_nm)) {
+    stop("'fml_nm' is required for gsVolcano().")
+  }
+  
+  if (is.null(filepath) || !nzchar(filepath)) {
+    stop("'filepath' is required for gsVolcano().")
+  }
+  
+  if (!length(contrast_groups)) {
+    stop("No contrasts available.")
+  }
   
   dat_dir <- get_gl_dat_dir()
   load(file = file.path(dat_dir, "label_scheme.rda"))
   
-  par_filepath <- 
-    file.path(dat_dir, "Calls", 
-              gsub("\\.txt$", "@", df2) %>% paste0(fml_nm, ".rda"))
+  par_filepath <- file.path(
+    dat_dir, "Calls",
+    paste0(sub("\\.txt$", "@", df2), fml_nm, ".rda")
+  )
   
-  if (file.exists(par_filepath)) {
-    load(par_filepath)
+  call_pars <- if (file.exists(par_filepath)) {
+    env <- new.env(parent = emptyenv())
+    load(par_filepath, envir = env)
+    env$call_pars
   } else {
-    call_pars <- NULL
+    NULL
   }
   
-  df <- local({
-    par_filter_dots <- call_pars %>% 
-      .[purrr::map_lgl(., is.language)] %>% 
-      .[grepl("^filter_", names(.))]
+  if (!is.null(call_pars)) {
+    par_filter_dots <- call_pars[vapply(call_pars, is.language, logical(1L))]
+    par_filter_dots <- par_filter_dots[grepl("^filter_", names(par_filter_dots) %||% "")]
     
     if (length(par_filter_dots)) {
       message(
-        "\nApply the following vararg(s) from matching 'prnGSPA to: ", 
-        fml_nm, ".", 
-        paste(par_filter_dots, "\n"))
-      
+        "\nApply the following vararg(s) from matching 'prnGSPA' to: ",
+        fml_nm, ".\n",
+        paste(vapply(par_filter_dots, function(x) paste(deparse(x), collapse = ""), character(1L)), collapse = "\n")
+      )
       df <- filters_in_call(df, !!!par_filter_dots)
     }
-    
-    df
-  })
+  }
   
-  if (is_subcellular) {
+  if (isTRUE(is_subcellular)) {
     df <- local({
       res_subcell <- add_subcell(
-        df= df, dat_dir = dat_dir, group_pep_by = "gene", 
-        is_subcellular = is_subcellular, scale_log2r = scale_log2r, 
-        impute_na = impute_na)
+        df = df, dat_dir = dat_dir, group_pep_by = "gene",
+        is_subcellular = is_subcellular, scale_log2r = scale_log2r,
+        impute_na = impute_na
+      )
       
-      df <- res_subcell[["df"]]
-      col_fraction  <- res_subcell[["col_fraction"]]
-      col_subtype   <- res_subcell[["col_subtype"]]
-      col_subgroup  <- res_subcell[["col_group"]]
-      # df_trend_long <- res_subcell[["df_trend_long"]]
-      # path_trend  <- res_subcell[["path_trend"]]
-      rm(list = "res_subcell")
+      df_sub <- res_subcell[["df"]]
+      col_fraction <- res_subcell[["col_fraction"]]
+      col_subgroup <- res_subcell[["col_group"]]
       
       ans_fr <- check_gspa_subcellular(
-        fml_nm = fml_nm, dat_dir = dat_dir, label_scheme_sub = label_scheme, 
-        col_fraction = col_fraction, col_group = col_subgroup)
+        fml_nm = fml_nm, dat_dir = dat_dir, label_scheme_sub = label_scheme,
+        col_fraction = col_fraction, col_group = col_subgroup
+      )
       subcell_frac <- ans_fr[["frac"]]
       subcell_grps <- ans_fr[["grp"]]
-      rm(list = "ans_fr")
+      subcell_grps <- subcell_grps[subcell_grps %in% colnames(df_sub)]
       
-      # e.g., "Veh_CP"  "TG_CP"   "Veh_NP"  "TG_NP"   "Veh_ChA" "TG_ChA" 
-      subcell_grps <- subcell_grps[subcell_grps %in% colnames(df)]
-      
-      # len == 1L -> single subcellular; any score > 0 -> TRUE, present
       if (length(subcell_frac) == 1L && length(subcell_grps)) {
-        df <- df[purrr::reduce(df[, subcell_grps, drop = FALSE], `|`), ]
+        df_sub <- df_sub[purrr::reduce(df_sub[, subcell_grps, drop = FALSE], `|`), , drop = FALSE]
       }
       
-      df
+      df_sub
     })
   }
   
-  local({
-    use_adjP <- call_pars$use_adjP
-    
-    if (use_adjP != adjP) {
-      warning("\n", 
-              "Current analysis: `adjP = ", adjP, "`.\n", 
-              "Data `", df2, "@", fml_nm, 
-              "`: based on `prnGSPA(use_adjP = ", use_adjP, ")`\n", 
-              "May consider `prnGSPAMap(adjP = ", use_adjP, ")` for ", 
-              df2, "@", fml_nm, ".\n", 
-              "  See also `?prnGSPAMap` for analyses against a specific ", 
-              "file and and formula.\n\n")
-    }
-  })
+  use_adjP <- call_pars$use_adjP
+  if (!is.null(use_adjP) && !identical(isTRUE(use_adjP), isTRUE(adjP))) {
+    warning(
+      "\nCurrent analysis: `adjP = ", adjP, "`.\n",
+      "Data `", df2, "@", fml_nm,
+      "`: based on `prnGSPA(use_adjP = ", use_adjP, ")`\n",
+      "May consider `prnGSPAMap(adjP = ", use_adjP, ")` for ",
+      df2, "@", fml_nm, ".\n",
+      "  See also `?prnGSPAMap` for analyses against a specific ",
+      "file and formula.\n\n"
+    )
+  }
   
-  pval_cutoff <- local({
-    par_pval_cutoff <- call_pars$pval_cutoff
-    if (length(par_pval_cutoff)) par_pval_cutoff else 0.05
-  })
+  pval_cutoff <- if (length(call_pars$pval_cutoff)) call_pars$pval_cutoff else 0.05
+  logFC_cutoff <- if (length(call_pars$logFC_cutoff)) call_pars$logFC_cutoff else log2(1.2)
   
-  logFC_cutoff <- local({
-    par_logFC_cutoff <- call_pars$logFC_cutoff
-    if (length(par_logFC_cutoff)) par_logFC_cutoff else log2(1.2)
-  })
-  
-  custom_prefix <- gsub("(.*_{0,1})(Protein|Peptide)_GSPA.*", "\\1", df2)
-  
-  dir.create(path = file.path(filepath, fml_nm, custom_prefix), 
-             recursive = TRUE, showWarnings = FALSE)
+  custom_prefix <- sub("(.*_{0,1})(Protein|Peptide)_GSPA.*", "\\1", df2)
+  out_dir <- file.path(filepath, fml_nm, custom_prefix)
+  dir.create(path = out_dir, recursive = TRUE, showWarnings = FALSE)
   
   fn_suffix <- tools::file_ext(filename)
-  fn_prefix <- tools::file_path_sans_ext(filename)
-  filename  <- paste0(custom_prefix, filename)
+  filename <- paste0(custom_prefix, filename)
   
   dots <- rlang::enexprs(...)
-  
-  xco <- if (is.null(dots$xco)) {
-    1.2
-  } else {
-    dots$xco
-  }
-  
-  yco <- if (is.null(dots$yco)) {
-    .05
-  } else {
-    dots$yco
-  }
+  xco <- if (is.null(dots$xco)) 1.2 else eval(dots$xco)
+  yco <- if (is.null(dots$yco)) 0.05 else eval(dots$yco)
   
   x_label <- if (is.null(dots$x_label)) {
-    expression("Ratio ("*log[2]*")")
+    expression("Ratio (" * log[2] * ")")
   } else {
-    dots$x_label
+    eval(dots$x_label)
   }
   
   y_label <- if (is.null(dots$y_label)) {
-    if (adjP) {
-      expression("adjP ("*-log[10]*")")
+    if (isTRUE(adjP)) {
+      expression("adjP (" * -log[10] * ")")
     } else {
-      expression("pVal ("*-log[10]*")")
-    }
-  }
-  else {
-    dots$y_label
-  }
-  
-  gsea_res <- tryCatch(
-    readr::read_tsv(file.path(filepath, fml_nm, df2), 
-                    col_types = cols(term = col_character(),
-                                     is_essential = col_logical(),
-                                     size = col_double(),
-                                     ess_size = col_double(),
-                                     contrast = col_character(),
-                                     p_val = col_double(),
-                                     q_val = col_double(),
-                                     log2fc = col_double())), 
-    error = function(e) NA)
-  
-  # filtered by ...
-  if (is.null(gset_ids)) {
-    if ("pass" %in% names(gsea_res)) {
-      if (show_passed_only) {
-        gsea_res <- gsea_res |> dplyr::filter(pass)
-      }
+      expression("pVal (" * -log[10] * ")")
     }
   } else {
-    rows <- gset_ids |> 
-      lapply(grep, gsea_res$term) |>
+    eval(dots$y_label)
+  }
+  
+  gspa_file <- file.path(filepath, fml_nm, df2)
+  gsea_res <- tryCatch(
+    readr::read_tsv(
+      gspa_file,
+      col_types = readr::cols(
+        term = readr::col_character(),
+        is_essential = readr::col_logical(),
+        size = readr::col_double(),
+        ess_size = readr::col_double(),
+        contrast = readr::col_character(),
+        p_val = readr::col_double(),
+        q_val = readr::col_double(),
+        log2fc = readr::col_double()
+      ),
+      show_col_types = FALSE
+    ),
+    error = function(e) NULL
+  )
+  
+  if (is.null(gsea_res) || !is.data.frame(gsea_res)) {
+    warning("Failed to read GSPA input file: ", gspa_file)
+    return(invisible(NULL))
+  }
+  
+  if (is.null(gset_ids)) {
+    if ("pass" %in% names(gsea_res) && isTRUE(show_passed_only)) {
+      gsea_res <- gsea_res |> dplyr::filter(.data[["pass"]])
+    }
+  } else {
+    rows <- gset_ids |>
+      lapply(function(pat_id) grep(pat_id, gsea_res$term)) |>
       unlist(recursive = FALSE, use.names = FALSE) |>
       unique()
-    gsea_res <- gsea_res[rows, ]
+    gsea_res <- gsea_res[rows, , drop = FALSE]
   }
   
   if (!nrow(gsea_res)) {
     warning("No GSPA data remained after filtration.")
     
-    # Currently handle only a singular custom gene set 
-    if (length(gset_ids) == 1L) {
-      gsea_res <- dplyr::bind_rows(
-        gsea_res, 
-        data.frame(term = names(gsets[grepl(gset_ids, names(gsets))])))
+    if (length(gset_ids) == 1L && !is.null(gsets)) {
+      matched_sets <- names(gsets)[grepl(gset_ids, names(gsets))]
+      if (length(matched_sets)) {
+        gsea_res <- dplyr::bind_rows(gsea_res, data.frame(term = matched_sets, stringsAsFactors = FALSE))
+      }
     }
     
     if (!nrow(gsea_res)) {
-      return(NULL)
+      return(invisible(NULL))
     }
   }
   
-  message("Secondary file loaded: ", file.path(filepath, fml_nm, df2))
+  message("Secondary file loaded: ", gspa_file)
   
-  lang_dots     <- dots[unlist(lapply(dots, is.language))]
-  filter2_dots  <- lang_dots[grepl("^filter2_", names(lang_dots))]
-  arrange2_dots <- lang_dots[grepl("^arrange2_", names(lang_dots))]
-  select2_dots  <- lang_dots[grepl("^select2_", names(lang_dots))]
-  dots <- dots[!dots %in% c(filter2_dots, arrange2_dots, select2_dots)]
+  lang_dots <- dots[vapply(dots, is.language, logical(1L))]
+  dot_names <- names(lang_dots) %||% rep("", length(lang_dots))
+  filter2_dots <- lang_dots[grepl("^filter2_", dot_names)]
+  arrange2_dots <- lang_dots[grepl("^arrange2_", dot_names)]
+  select2_dots <- lang_dots[grepl("^select2_", dot_names)]
+  
+  drop_names <- unique(c(names(filter2_dots), names(arrange2_dots), names(select2_dots)))
+  drop_names <- drop_names[nzchar(drop_names)]
+  if (length(drop_names)) {
+    dots <- dots[!names(dots) %in% drop_names]
+  }
   
   gsea_res <- gsea_res |>
-    dplyr::mutate(score = abs(score)) |>
-    dplyr::arrange(score, abs(log2Ratio)) |>
+    dplyr::mutate(score = abs(.data[["score"]])) |>
+    dplyr::arrange(.data[["score"]], abs(.data[["log2Ratio"]])) |>
     filters_in_call(!!!filter2_dots) |>
     arrangers_in_call(!!!arrange2_dots)
-  
-  rm(list = c("filter2_dots", "arrange2_dots", "select2_dots"))
   
   if (!nrow(gsea_res)) {
     stop("No GSPA terms available after data filtration.")
   }
   
-  topn_gsets <- pmin(dplyr::n_distinct(gsea_res[[gsea_key]]), topn_gsets)
+  n_gsets_keep <- min(dplyr::n_distinct(gsea_res[[gsea_key]]), topn_gsets)
+  n_rows_keep <- as.integer(n_gsets_keep * length(contrast_groups))
   
   terms <- gsea_res |>
-    dplyr::arrange(-score) |>
-    dplyr::slice(1:(topn_gsets * length(contrast_groups))) |>
-    dplyr::select(gsea_key) |>
+    dplyr::arrange(dplyr::desc(.data[["score"]])) |>
+    dplyr::slice_head(n = n_rows_keep) |>
+    dplyr::select(dplyr::all_of(gsea_key)) |>
     unique() |>
-    unlist() %>%
-    .[. %in% names(gsets)]
+    unlist(use.names = FALSE)
+  terms <- terms[terms %in% names(gsets)]
   
   gsea_res <- gsea_res |>
-    dplyr::mutate(score = round(score, digits = 1L), 
-                  log2Ratio = round(log2Ratio, digits = 2L), ) |>
+    dplyr::mutate(
+      score = round(.data[["score"]], digits = 1L),
+      log2Ratio = round(.data[["log2Ratio"]], digits = 2L)
+    ) |>
     dplyr::rename(log2Ratio_gs = log2Ratio)
   
   if (length(terms)) {
     dfw <- do.call(
       rbind,
-      purrr::map(contrast_groups, function (x) {
-        df[, grepl(paste0(" (", x, ")"), names(df), fixed = TRUE)] %>%
-          `colnames<-`(gsub("\\s+\\(.*\\)$", "", names(.))) %>%
-          dplyr::mutate(Contrast = x) %>%
-          dplyr::bind_cols(
-            df[, !grepl("^pVal\\s+|^adjP\\s+|^log2Ratio\\s+", names(df))], .)
-      })) |>
+      lapply(contrast_groups, function(x) {
+        subset_volcano_df(x = x, df = df, keys = c("pVal", "adjP", "log2Ratio"))
+      })
+    ) |>
       dplyr::mutate(
         Contrast = factor(Contrast, levels = contrast_groups),
         pVal = as.numeric(pVal),
-        valence = ifelse(log2Ratio > 0, "pos", "neg")) |>
+        valence = ifelse(log2Ratio > 0, "pos", "neg")
+      ) |>
       dplyr::filter(!is.na(pVal))
     
-    lapply(terms, 
-           plot_gspa_volcano, 
-           gsets = gsets, gsea_res = gsea_res, dfw = dfw, 
-           is_subcellular = is_subcellular, 
-           id = id, id_gspa = id_gspa, show_sig = show_sig, 
-           show_gspa_cutoff_lines = show_gspa_cutoff_lines, 
-           topn_labels = topn_labels, add_id_table = add_id_table, 
-           xco = xco, yco = yco, 
-           pval_cutoff = pval_cutoff, logFC_cutoff = logFC_cutoff, 
-           filepath = filepath, fml_nm = fml_nm, 
-           custom_prefix = custom_prefix, fn_suffix = fn_suffix, 
-           x_label = x_label, y_label = y_label, theme = theme, 
-           # myPalette = c("#377EB8", "#E41A1C"), 
-           use_gl_bg = use_gl_bg, 
-           dots = dots)
+    lapply(
+      terms,
+      plot_gspa_volcano,
+      gsets = gsets,
+      gsea_res = gsea_res,
+      dfw = dfw,
+      is_subcellular = is_subcellular,
+      id = id,
+      id_gspa = id_gspa,
+      show_sig = show_sig,
+      show_gspa_cutoff_lines = show_gspa_cutoff_lines,
+      topn_labels = topn_labels,
+      add_id_table = add_id_table,
+      xco = xco,
+      yco = yco,
+      pval_cutoff = pval_cutoff,
+      logFC_cutoff = logFC_cutoff,
+      filepath = filepath,
+      fml_nm = fml_nm,
+      custom_prefix = custom_prefix,
+      fn_suffix = fn_suffix,
+      x_label = x_label,
+      y_label = y_label,
+      theme = theme,
+      use_gl_bg = use_gl_bg,
+      dots = dots
+    )
   }
+  
+  invisible(NULL)
 }
 
 
-#' Volcano plots of protein \code{log2FC} under given gene sets
+#' Volcano plots of protein log2 fold changes under given gene sets
 #'
-#' @param gsets The gene sets.
-#' @inheritParams info_anal
-#' @inheritParams prnVol
-#' @inheritParams prnGSPAMap
-#' @inheritParams fml_gspa
-#' @inheritParams fullVolcano
+#' Generates per-gene-set volcano plots across contrasts for features belonging
+#' to gene set `gt`, optionally applying subcellular filtering, gene-set
+#' significance cutoffs, label tables, and global background points.
+#'
+#' @param gt Character scalar naming the target gene set term in `gsets` and
+#'   `gsea_res`.
+#' @param gsets Named list or collection of gene sets keyed by term name
+#'   (default `"go_sets"`).
+#' @param gsea_res Data frame or tibble of gene-set enrichment results
+#'   containing at least `term` and `contrast` columns.
+#' @param dfw Data frame or tibble of per-contrast feature statistics (`pVal`,
+#'   `log2Ratio`, `Contrast`, and `id_gspa`).
+#' @param is_subcellular Logical; if `TRUE`, applies subcellular contrast
+#'   filtering when `pVal` and `log2Ratio` are evaluated (default `FALSE`).
+#' @param id Character scalar giving the feature identifier column name in `dfw`
+#'   (default `"gene"`).
+#' @param id_gspa Character scalar giving the column name in `dfw` matched
+#'   against members of `gsets[[gt]]` (default `"entrez"`).
+#' @param show_sig Character scalar controlling whether gene-set scores are
+#'   appended to contrast facet labels (default `"none"`).
+#' @param topn_labels Non-negative integer or numeric scalar giving how many
+#'   top features per contrast to label (default `20L`).
+#' @param show_gspa_cutoff_lines Logical; if `TRUE`, draws gene-set `pVal` and
+#'   `log2FC` cutoff lines (default `TRUE`).
+#' @param add_id_table Logical; if `TRUE`, labels features by `Index` and adds
+#'   an identifier lookup table via `geom_table()` (default `TRUE`).
+#' @param xco Numeric fold-change cutoff on the linear scale (default `1.2`).
+#' @param yco Numeric p-value cutoff (default `0.05`).
+#' @param pval_cutoff Numeric gene-set p-value cutoff used when
+#'   `show_gspa_cutoff_lines = TRUE` (default `0.05`).
+#' @param logFC_cutoff Numeric gene-set `log2` fold-change cutoff used when
+#'   `show_gspa_cutoff_lines = TRUE` (default `log2(1.2)`).
+#' @param filepath Output base directory path.
+#' @param fml_nm Character scalar naming the formula/contrast subdirectory.
+#' @param custom_prefix Character prefix prepended to output file names and used
+#'   as a subdirectory under `file.path(filepath, fml_nm)`.
+#' @param fn_suffix Character file extension (without leading dot) used when
+#'   saving the plot image.
+#' @param x_label Optional x-axis label expression or character string.
+#' @param y_label Optional y-axis label expression or character string.
+#' @param theme Optional `ggplot2` theme object.
+#' @param use_gl_bg Logical; if `TRUE`, replaces background points with data
+#'   from `Protein_Volcano_Z.rds` when available (default `FALSE`).
+#' @param myPalette Character vector of length 2 giving colors for positive and
+#'   negative significant points (default `c("#377EB8", "#E41A1C")`).
+#' @param dots List of captured expressions (`rlang::enexprs(...)`) passed from
+#'   `gsVolcano()`, supporting optional `xmax`, `xmin`, `ymax`, `ymin`, `size`,
+#'   `nrow`, `width`, `height`, and `ggsave()` arguments.
+#'
+#' @return Invisibly returns `NULL` after saving the plot and `.txt` summary
+#'   table, or `NULL` when no matching gene set or features are found.
 #' @import dplyr ggplot2
-#' @importFrom magrittr %>% %T>% %$% %<>% 
-plot_gspa_volcano <- function (
-    gt, gsets = "go_sets", gsea_res = NULL, dfw = NULL, is_subcellular = FALSE, 
-    id = "gene", id_gspa = "entrez", show_sig = "none", topn_labels = 20L, 
-    show_gspa_cutoff_lines = TRUE, add_id_table = TRUE, xco = 1.2, yco = .05, 
-    pval_cutoff = .05, logFC_cutoff = log2(1.2),filepath = NULL, fml_nm = NULL, 
-    custom_prefix = NULL, fn_suffix = NULL, x_label = NULL, y_label = NULL, 
-    theme = NULL, use_gl_bg = FALSE, myPalette = c("#377EB8", "#E41A1C"), 
-    dots)
-{
-  # some results may be based on gene sets from an older database, 
-  # which become missing terms in the current
+#' @importFrom magrittr %>% %T>% %$% %<>%
+#' @noRd
+plot_gspa_volcano <- function(
+    gt, gsets = "go_sets", gsea_res = NULL, dfw = NULL, is_subcellular = FALSE,
+    id = "gene", id_gspa = "entrez", show_sig = "none", topn_labels = 20L,
+    show_gspa_cutoff_lines = TRUE, add_id_table = TRUE, xco = 1.2, yco = 0.05,
+    pval_cutoff = 0.05, logFC_cutoff = log2(1.2), filepath = NULL, fml_nm = NULL,
+    custom_prefix = NULL, fn_suffix = NULL, x_label = NULL, y_label = NULL,
+    theme = NULL, use_gl_bg = FALSE, myPalette = c("#377EB8", "#E41A1C"),
+    dots = list()) {
+  if (is.null(gsets) || !is.list(gsets)) {
+    stop("'gsets' must be a named list of gene sets.")
+  }
+  
+  if (is.null(dfw) || !is.data.frame(dfw)) {
+    stop("'dfw' must be a non-null data frame or tibble.")
+  }
+  
   gsets_sub <- gsets[names(gsets) == gt]
-  
-  print(nm_gset <- names(gsets_sub))
-  
+  nm_gset <- names(gsets_sub)
   n_gsets <- length(gsets_sub)
   
   if (!n_gsets) {
     message("No data found for gene set: ", gt)
-    return(NULL)
+    return(invisible(NULL))
   }
   
   if (n_gsets > 1L) {
     warning("Multiple gene sets matched; use the first one.")
-    gsets_sub <- gsets_sub[[1]]
-    nm_gset <- nm_gset[[1]]
-  } else {
-    gsets_sub <- gsets_sub[[1]]
   }
+  
+  gsets_sub <- gsets_sub[[1]]
+  nm_gset <- nm_gset[[1]]
   
   fn <- gsub(":", "~", gsub("/", "or", nm_gset), fixed = TRUE)
+  if (nchar(fn) > 50L) {
+    fn <- stringr::str_sub(fn, 1L, 50L)
+  }
   
-  res_sub <- gsea_res[as.character(gsea_res$term) == gt, ] |>
+  res_sub <- if (!is.null(gsea_res) && is.data.frame(gsea_res) && "term" %in% names(gsea_res)) {
+    gsea_res[as.character(gsea_res$term) == gt, , drop = FALSE] |>
+      data.frame(check.names = FALSE)
+  } else {
     data.frame(check.names = FALSE)
+  }
   
-  dfw_sub <- dfw[as.character(dfw[[id_gspa]]) %in% gsets_sub, ]
+  if (!id_gspa %in% names(dfw)) {
+    stop(sprintf("Column '%s' specified by 'id_gspa' was not found in 'dfw'.", id_gspa))
+  }
   
+  dfw_sub <- dfw[as.character(dfw[[id_gspa]]) %in% gsets_sub, , drop = FALSE]
   if (!nrow(dfw_sub)) {
-    return(NULL) 
+    return(invisible(NULL))
   }
   
-  if (is.null(dots$xmax)) {
-    xmax <- ceiling(pmax(abs(min(dfw_sub$log2Ratio, na.rm = TRUE)), 
-                         max(dfw_sub$log2Ratio, na.rm = TRUE)))
+  xmax <- if (is.null(dots$xmax)) {
+    ceiling(pmax(
+      abs(min(dfw_sub$log2Ratio, na.rm = TRUE)),
+      max(dfw_sub$log2Ratio, na.rm = TRUE)
+    ))
   } else {
-    xmax <- eval(dots$xmax)
-    stopifnot(xmax > 0)
+    val <- eval(dots$xmax)
+    stopifnot(val > 0)
+    val
   }
   
-  if (is.null(dots$xmin)) {
-    xmin <- -xmax
+  xmin <- if (is.null(dots$xmin)) {
+    -xmax
   } else {
-    xmin <- eval(dots$xmin)
-    stopifnot(xmin < 0)
+    val <- eval(dots$xmin)
+    stopifnot(val < 0)
+    val
   }
   
-  if (is.null(dots$ymax)) {
-    ymax <- ceiling(max(-log10(dfw_sub$pVal))) * 1.1
+  ymax <- if (is.null(dots$ymax)) {
+    ceiling(max(-log10(dfw_sub$pVal), na.rm = TRUE)) * 1.1
   } else {
-    ymax <- eval(dots$ymax)
-    stopifnot(ymax > 0)
+    val <- eval(dots$ymax)
+    stopifnot(val > 0)
+    val
   }
   
-  if (is.null(dots$ymin)) {
-    ymin <- 0
+  ymin <- if (is.null(dots$ymin)) {
+    0
   } else {
-    ymin <- eval(dots$ymin)
-    stopifnot(ymin < ymax)
+    val <- eval(dots$ymin)
+    stopifnot(val < ymax)
+    val
   }
   
-  if (is.null(dots$size)) {
-    size <- 3
+  size <- if (is.null(dots$size)) {
+    3
   } else {
-    size <- eval(dots$size)
-    stopifnot(size > 0)
+    val <- eval(dots$size)
+    stopifnot(val > 0)
+    val
   }
   
-  # ensure the same levels between "Levels" and "newLevels"
-  Levels <- levels(dfw_sub$Contrast)
+  Levels <- levels(dfw_sub$Contrast) %||% unique(as.character(dfw_sub$Contrast))
   
-  if (is_subcellular) {
+  if (isTRUE(is_subcellular)) {
     dfw_sub <- local({
       sub_contrs <- regmatches(
-        dfw_sub$Contrast, 
-        gregexpr("(?<=\\().*?(?=\\))", dfw_sub$Contrast, perl = TRUE))
+        dfw_sub$Contrast,
+        gregexpr("(?<=\\().*?(?=\\))", dfw_sub$Contrast, perl = TRUE)
+      )
       
-      if (!any(lengths(sub_contrs))) {
-        sub_contrs <- NULL
-        contrs_elements <- 
-          do.call(rbind, strsplit(as.character(dfw_sub$Contrast), "-"))
+      contrs_elements <- if (!any(lengths(sub_contrs))) {
+        do.call(rbind, strsplit(as.character(dfw_sub$Contrast), "-"))
       } else {
-        contrs_elements <- 
-          lapply(sub_contrs, function (x) unique(unlist(strsplit(x, "-"))))
-        contrs_elements <- do.call(rbind, contrs_elements)
+        elems <- lapply(sub_contrs, function(x) unique(unlist(strsplit(x, "-"))))
+        do.call(rbind, elems)
       }
       
-      nas <- sapply(1:nrow(dfw_sub), function(i) {
-        vals <- dfw_sub[i, contrs_elements[i, ]]
-        # any(is.na(vals) | vals == 0)
+      nas <- vapply(seq_len(nrow(dfw_sub)), function(i) {
+        cols_i <- intersect(contrs_elements[i, ], colnames(dfw_sub))
+        if (!length(cols_i)) {
+          return(FALSE)
+        }
+        vals <- dfw_sub[i, cols_i, drop = TRUE]
         all(is.na(vals) | vals == 0)
-      })
+      }, logical(1L))
       
-      # [x] Nullify pVal and log2Ratio if not any of the proteins belong to 
-      #  the sample groups defined by `Contrast`
-      # [x] For example, a protein can have significant pVal under a contrast 
-      #  simply due to random association to a fraction 
       dfw_sub[["pVal"]][nas] <- NA_real_
       dfw_sub[["log2Ratio"]][nas] <- NA_real_
-      
       dfw_sub
     })
   }
   
   dfw_sub <- dfw_sub |>
-    dplyr::arrange(Contrast, pVal) |>
-    dplyr::group_by(Contrast) |>
-    dplyr::mutate(Index = dplyr::row_number()) %>%
+    dplyr::arrange(.data[["Contrast"]], .data[["pVal"]]) |>
+    dplyr::group_by(.data[["Contrast"]]) |>
+    dplyr::mutate(Index = dplyr::row_number()) |>
     data.frame(check.names = FALSE) |>
-    dplyr::mutate(Contrast = as.character(Contrast)) |>
-    dplyr::left_join(res_sub, by = c("Contrast" = "contrast")) |>
-    dplyr::mutate(Contrast = factor(Contrast, levels = Levels)) |>
-    dplyr::arrange(Contrast) |>
-    # dplyr::mutate(p_val = format(p_val, scientific = TRUE, digits = 2)) %>%
-    # dplyr::mutate(p_val = as.numeric(p_val)) %>%
-    # dplyr::mutate(q_val = format(q_val, scientific = TRUE, digits = 2)) %>%
-    # dplyr::mutate(q_val = as.numeric(q_val)) %>%
-    # dplyr::mutate(sig_level = ifelse(.$q.val > 0.05, "n.s.", ifelse(.$q.val > 0.005, "*", "**"))) %>%
-    # dplyr::mutate(newContrast = paste0(Contrast, " (", sig_level, ")"))
-    dplyr::mutate(newContrast = Contrast)
+    dplyr::mutate(Contrast = as.character(.data[["Contrast"]]))
   
-  # some contrasts may have no data in dfw_sub
-  if (length(u_contrs <- unique(dfw_sub$newContrast)) < length(Levels)) {
+  if (nrow(res_sub) && "contrast" %in% names(res_sub)) {
+    dfw_sub <- dplyr::left_join(dfw_sub, res_sub, by = c("Contrast" = "contrast"))
+  }
+  
+  dfw_sub <- dfw_sub |>
+    dplyr::mutate(Contrast = factor(.data[["Contrast"]], levels = Levels)) |>
+    dplyr::arrange(.data[["Contrast"]]) |>
+    dplyr::mutate(newContrast = .data[["Contrast"]])
+  
+  u_contrs <- unique(as.character(dfw_sub$newContrast))
+  if (length(u_contrs) < length(Levels)) {
     Levels <- Levels[Levels %in% u_contrs]
   }
   
-  if (show_sig != "none") {
-    if (grepl("^p", show_sig)) {
+  if (!identical(show_sig, "none") && "score" %in% names(dfw_sub)) {
+    if (grepl("^p", show_sig) || grepl("^q", show_sig)) {
       dfw_sub <- dfw_sub |>
-        dplyr::mutate(newContrast = paste0(Contrast, " (S = ", score, ")"))
-    } else if (grepl("^q", show_sig)) {
-      dfw_sub <- dfw_sub |>
-        dplyr::mutate(newContrast = paste0(Contrast, " (S = ", score, ")"))
+        dplyr::mutate(newContrast = paste0(as.character(.data[["Contrast"]]), " (S = ", .data[["score"]], ")"))
     }
   }
   
-  newLevels <- unique(dfw_sub$newContrast)
-  lg2xco    <- log2(xco)
+  newLevels <- unique(as.character(dfw_sub$newContrast))
+  lg2xco <- log2(xco)
   
   dfw_sub <- dfw_sub |>
-    dplyr::mutate(newContrast = factor(newContrast, levels = newLevels)) |>
-    dplyr::arrange(newContrast)
+    dplyr::mutate(newContrast = factor(.data[["newContrast"]], levels = newLevels)) |>
+    dplyr::arrange(.data[["newContrast"]])
   
   dfw_sub_top20 <- dfw_sub |>
-    dplyr::group_by(newContrast) |>
-    dplyr::top_n(n = -topn_labels, wt = pVal) |> 
-    dplyr::filter(pVal <= yco, abs(log2Ratio) >= lg2xco)
+    dplyr::group_by(.data[["newContrast"]]) |>
+    dplyr::top_n(n = -topn_labels, wt = .data[["pVal"]]) |>
+    dplyr::filter(.data[["pVal"]] <= yco, abs(.data[["log2Ratio"]]) >= lg2xco)
   
-  dt <- purrr::map(newLevels, function (x) {
-    dfw_sub_top20 |>
-      dplyr::filter(as.character(newContrast) == x) |>
-      data.frame(check.names = FALSE) |>
-      dplyr::select(c("Index", id)) |>
-      to_csv_() %>%
-      {if(!grepl("\n", .)) . <- paste0(.,"\n1,\"NA\"") else .}
-  }) %>%
-    do.call(rbind, .) %>%
-    data.frame(newContrast = newLevels, 
-               Contrast = Levels, 
-               Gene = ., 
-               stringsAsFactors = FALSE) |>
-    dplyr::mutate(Contrast = factor(Contrast, levels = Levels)) |>
-    dplyr::mutate(newContrast = factor(newContrast, levels = newLevels))
+  dt_rows <- lapply(newLevels, function(x) {
+    sub_x <- dfw_sub_top20[as.character(dfw_sub_top20[["newContrast"]]) == x, c("Index", id), drop = FALSE] |>
+      data.frame(check.names = FALSE)
+    csv_txt <- to_csv_(sub_x)
+    if (!grepl("\n", csv_txt)) {
+      csv_txt <- paste0(csv_txt, "\n1,\"NA\"")
+    }
+    csv_txt
+  })
   
-  dfw_greater <- dfw_sub |> 
-    dplyr::filter(pVal < yco & log2Ratio > lg2xco)
+  dt <- data.frame(
+    newContrast = factor(newLevels, levels = newLevels),
+    Gene = unlist(dt_rows, use.names = FALSE),
+    stringsAsFactors = FALSE
+  )
+  
+  dfw_greater <- dfw_sub |>
+    dplyr::filter(.data[["pVal"]] < yco & .data[["log2Ratio"]] > lg2xco)
   dfw_less <- dfw_sub |>
-    dplyr::filter(pVal < yco & log2Ratio < -lg2xco)
+    dplyr::filter(.data[["pVal"]] < yco & .data[["log2Ratio"]] < -lg2xco)
   
-  dt_pos <- if (nrow(dfw_greater) > nrow(dfw_less)) -xmax*.85 else xmax*.6
+  dt_pos <- if (nrow(dfw_greater) > nrow(dfw_less)) -xmax * 0.85 else xmax * 0.6
   
-  nrow <- if(is.null(dots$nrow)) {
+  nrow <- if (is.null(dots$nrow)) {
     if (length(unique(dfw_sub$Contrast)) > 3L) 2L else 1L
   } else {
-    dots$nrow
+    eval(dots$nrow)
   }
   
-  nrow <- if(is.null(dots$nrow)) {
-    if (length(unique(dfw_sub$Contrast)) > 3L) 2L else 1L
-  } else {
-    dots$nrow
-  }
+  make_uid <- function(d) paste(d[[id]], as.character(d[["newContrast"]]), sep = "\r")
+  dfw_sub[["uid"]] <- make_uid(dfw_sub)
+  dfw_greater[["uid"]] <- make_uid(dfw_greater)
+  dfw_less[["uid"]] <- make_uid(dfw_less)
   
-  # Avoid double-plot of dots
-  dfw_sub[["uid"]] <- paste0(dfw_sub[[id]], dfw_sub[["newContrast"]])
-  dfw_greater[["uid"]] <- paste0(dfw_greater[[id]], dfw_greater[["newContrast"]])
-  dfw_less[["uid"]] <- paste0(dfw_less[[id]], dfw_less[["newContrast"]])
+  dfw_sub <- dfw_sub |>
+    dplyr::filter(!.data[["uid"]] %in% c(dfw_greater[["uid"]], dfw_less[["uid"]]))
   
-  dfw_sub <- dfw_sub |> 
-    dplyr::filter(
-      !.data[["uid"]] %in% c(dfw_greater[["uid"]], dfw_less[["uid"]]))
-  
-  if (use_gl_bg) {
-    dfw_sub <- local({
-      if (file.exists(fi_gl <- file.path(dat_dir, "Protein", "Volcano", fml_nm, 
-                                         "Protein_Volcano_Z.rds"))) {
-        res <- readRDS(fi_gl)
-        
-        dfw_sub <- dplyr::bind_rows(
-          res[["data"]], 
-          res[["greater"]], 
-          res[["less"]])
-      } else {
-        warning("Global background file not found: ", fi_gl)
-      }
-      
-      dfw_sub
-    })
+  if (isTRUE(use_gl_bg)) {
+    dat_dir <- get_gl_dat_dir()
+    fi_gl <- file.path(dat_dir, "Protein", "Volcano", fml_nm, "Protein_Volcano_Z.rds")
+    if (file.exists(fi_gl)) {
+      res_gl <- readRDS(fi_gl)
+      dfw_sub <- dplyr::bind_rows(
+        res_gl[["data"]],
+        res_gl[["greater"]],
+        res_gl[["less"]]
+      )
+    } else {
+      warning("Global background file not found: ", fi_gl)
+    }
   }
   
   p <- ggplot() +
-    geom_point(data = dfw_sub, mapping = aes(x = log2Ratio, y = -log10(pVal)), 
-               size = size, fill = "#252525", color = "#252525", shape = 21, 
-               alpha = .1, stroke = .5)
-  
-  p <- p +
     geom_point(
-      data = dfw_greater, 
-      mapping = aes(x = log2Ratio, y = -log10(pVal), ), # size = mean_lint
-      size = size, fill = myPalette[2], color = "white", shape = 21, 
-      alpha = .6, stroke = .5) +
+      data = dfw_sub,
+      mapping = aes(x = .data[["log2Ratio"]], y = -log10(.data[["pVal"]])),
+      size = size, fill = "#252525", color = "#252525", shape = 21,
+      alpha = 0.1, stroke = 0.5
+    ) +
     geom_point(
-      data = dfw_less, 
-      mapping = aes(x = log2Ratio, y = -log10(pVal), ), # size = mean_lint
-      size = size, 
-      fill = myPalette[1], color = "white", shape = 21, 
-      alpha = .6, stroke = .5)
-  
-  p <- p +
+      data = dfw_greater,
+      mapping = aes(x = .data[["log2Ratio"]], y = -log10(.data[["pVal"]])),
+      size = size, fill = myPalette[2], color = "white", shape = 21,
+      alpha = 0.6, stroke = 0.5
+    ) +
+    geom_point(
+      data = dfw_less,
+      mapping = aes(x = .data[["log2Ratio"]], y = -log10(.data[["pVal"]])),
+      size = size, fill = myPalette[1], color = "white", shape = 21,
+      alpha = 0.6, stroke = 0.5
+    ) +
     labs(title = nm_gset, x = x_label, y = y_label) +
     scale_x_continuous(limits = c(xmin, xmax)) +
     scale_y_continuous(limits = c(ymin, ymax)) +
-    theme
+    theme +
+    geom_hline(yintercept = -log10(yco), linetype = "longdash", linewidth = 0.5) +
+    geom_vline(xintercept = -lg2xco, linetype = "longdash", linewidth = 0.5) +
+    geom_vline(xintercept = lg2xco, linetype = "longdash", linewidth = 0.5)
   
-  p <- p +
-    geom_hline(yintercept = -log10(yco), linetype = "longdash", linewidth = .5) +
-    geom_vline(xintercept = -lg2xco, linetype = "longdash", linewidth = .5) +
-    geom_vline(xintercept = lg2xco, linetype = "longdash", linewidth =.5)
-  
-  if (show_gspa_cutoff_lines) {
+  if (isTRUE(show_gspa_cutoff_lines)) {
     p <- p +
-      geom_hline(yintercept = -log10(pval_cutoff), 
-                 linetype = "longdash", linewidth = .5, color = "#fc9272") +
-      geom_vline(xintercept = -logFC_cutoff, 
-                 linetype = "longdash", linewidth = .5, color = "#fc9272") +
-      geom_vline(xintercept = logFC_cutoff, 
-                 linetype = "longdash", linewidth =.5, color = "#fc9272")
+      geom_hline(
+        yintercept = -log10(pval_cutoff),
+        linetype = "longdash", linewidth = 0.5, color = "#fc9272"
+      ) +
+      geom_vline(
+        xintercept = -logFC_cutoff,
+        linetype = "longdash", linewidth = 0.5, color = "#fc9272"
+      ) +
+      geom_vline(
+        xintercept = logFC_cutoff,
+        linetype = "longdash", linewidth = 0.5, color = "#fc9272"
+      )
   }
   
-  p <- p + facet_wrap(~ newContrast, nrow = nrow, labeller = label_value)
+  p <- p + facet_wrap(~newContrast, nrow = nrow, labeller = label_value)
   
-  key_label <- if (add_id_table) "Index" else id
+  key_label <- if (isTRUE(add_id_table)) "Index" else id
   
-  if (nrow(dfw_sub_top20)) {
-    if (FALSE) {
-      p <- p + geom_text(data = dfw_sub_top20, 
-                         mapping = aes(x = log2Ratio, y = -log10(pVal),
-                                       label = !!rlang::sym(key_label), 
-                                       color = !!rlang::sym(key_label)), 
-                         size = 2, hjust = 0, nudge_x = 0.05, vjust = 0, 
-                         nudge_y = 0.05) +
-        geom_table(data = dt, aes(table = Gene), x = dt_pos, y = ymax/2)
-    }
-    
-    p <- p + 
-      geom_text_repel(
-        data = dfw_sub_top20, 
+  if (nrow(dfw_sub_top20) > 0L) {
+    p <- p +
+      ggrepel::geom_text_repel(
+        data = dfw_sub_top20,
         mapping = aes(
-          x = log2Ratio, 
-          y = -log10(pVal), 
-          label = !!rlang::sym(key_label), 
-          color = !!rlang::sym(key_label)
+          x = .data[["log2Ratio"]],
+          y = -log10(.data[["pVal"]]),
+          label = .data[[key_label]],
+          color = .data[[key_label]]
         ),
-        size = 3, 
-        alpha = .5, 
+        size = 3,
+        alpha = 0.5,
         na.rm = TRUE,
-        
-        box.padding = 0.35, 
-        point.padding = 0.5, 
-        max.overlaps = Inf, 
+        box.padding = 0.35,
+        point.padding = 0.5,
+        max.overlaps = Inf,
         min.segment.length = 0
       )
     
-    if (add_id_table) {
-      p <- p + geom_table(data = dt, aes(table = Gene), x = dt_pos, y = ymax/2)
+    if (isTRUE(add_id_table)) {
+      p <- p + geom_table(data = dt, aes(table = .data[["Gene"]]), x = dt_pos, y = ymax / 2)
     }
-  }
-  
-  if (nchar(fn) > 50) {
-    fn <- str_sub(fn, 1, 50)
   }
   
   width <- if (is.null(dots$width)) {
     if (nrow > 1L) {
-      6 * length(unique(dfw_sub$newContrast))/nrow + 1
+      6 * length(unique(dfw_sub$newContrast)) / nrow + 1
     } else {
       6 * length(unique(dfw$Contrast)) / nrow
     }
   } else {
-    dots$width
+    eval(dots$width)
   }
   
-  height <- if (is.null(dots$height)) 6 * nrow else dots$height
+  height <- if (is.null(dots$height)) 6 * nrow else eval(dots$height)
+  
+  out_dir <- file.path(filepath, fml_nm, custom_prefix)
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   
   ggsave_dots <- set_ggsave_dots(dots, c("filename", "plot", "width", "height"))
   
-  # WikiPathways contains % in the pathway name and not compatible...
-  # fn <- gsub("\\%", "_", fn)
   rlang::eval_tidy(
     rlang::quo(
-      ggsave(filename = file.path(filepath, fml_nm, custom_prefix, 
-                                  paste0(fn, ".", fn_suffix)),
-             plot = p, 
-             width = width, 
-             height = height, 
-             !!!ggsave_dots)
+      ggsave(
+        filename = file.path(out_dir, paste0(fn, ".", fn_suffix)),
+        plot = p,
+        width = width,
+        height = height,
+        !!!ggsave_dots
+      )
     )
   )
   
-  write.table(dfw_sub, 
-              file = file.path(filepath, fml_nm, custom_prefix, paste0(fn, ".txt")), 
-              sep = "\t", col.names = TRUE, row.names = FALSE, quote = FALSE)	
+  utils::write.table(
+    dfw_sub,
+    file = file.path(out_dir, paste0(fn, ".txt")),
+    sep = "\t",
+    col.names = TRUE,
+    row.names = FALSE,
+    quote = FALSE
+  )
+  
+  invisible(NULL)
 }
 
 
-#' Rank plot of protein iBAQ.
-#' 
-#' @param outname The output file name.
-#' @param highlights The protein names to be highlighted.
-#' @param subcellular A list defining subcellular protein markers.
-#' @param show_subcelluar Logical; show subcellular proteins or not.
-#' @param ... Additional arguments passed to \code{ggsave}.
-#' @inheritParams normPSM
-#' @inheritParams info_anal
+#' Rank plot of protein iBAQ values
+#'
+#' Computes mean `iBAQ` abundance per group (with optional dilution scaling),
+#' ranks features within each group, writes summary tables, and saves a
+#' faceted rank-abundance plot with highlighted subcellular markers or custom
+#' features.
+#'
+#' @param outname Character scalar giving the output plot file name saved under
+#'   `file.path(dat_dir, "Protein")`.
+#' @param highlights Optional character vector of feature identifiers to
+#'   highlight in addition to subcellular markers.
+#' @param group_pep_by Character scalar giving the identifier column name in
+#'   `iBAQ.txt` used for grouping and labels (default `"gene"`).
+#' @param col_group Optional column name or symbol in `label_scheme` defining
+#'   sample groups (default `Group`).
+#' @param subcellular Named list of character vectors defining marker features for
+#'   subcellular compartments (`cytosol`, `pm`, `er`, `golgi`, `mito`, `lyso`,
+#'   `endosome`, `nuclear`).
+#' @param show_subcelluar Logical; if `TRUE`, highlights and labels subcellular
+#'   marker features (default `TRUE`).
+#' @param ... Additional arguments passed to [ggplot2::ggsave()], such as
+#'   `width` and `height`.
+#'
+#' @return Invisibly returns the saved `ggplot` object.
 #' @import dplyr purrr ggplot2 ggrepel
 #' @importFrom magrittr %>% %T>%
 #' @export
-plot_ibaq <- function(outname = NULL, highlights = NULL, group_pep_by = "gene", 
-                      col_group = NULL, 
-                      subcellular = list(
-                        cytosol = c("Actb", "Acta1", "Actbl2", "Gapdh"),
-                        pm = c("Atp1a1"),
-                        er = c("Canx", "Calr", "Hspa5"),
-                        golgi = c("Golga2", "Golga1"),
-                        mito = c("Tomm20", "Vdac1"),
-                        lyso = c("Lamp1", "Lamp2", "Ctsd"),
-                        endosome = c("Eea1", "Rab5a"),
-                        nuclear = c("H4c1", "H2ax", "H1-2", "Npm1")
-                      ), 
-                      show_subcelluar = TRUE, 
-                      ...) 
-{
+plot_ibaq <- function(
+    outname = NULL, highlights = NULL, group_pep_by = "gene",
+    col_group = NULL,
+    subcellular = list(
+      cytosol = c("Actb", "Acta1", "Actbl2", "Gapdh"),
+      pm = c("Atp1a1"),
+      er = c("Canx", "Calr", "Hspa5"),
+      golgi = c("Golga2", "Golga1"),
+      mito = c("Tomm20", "Vdac1"),
+      lyso = c("Lamp1", "Lamp2", "Ctsd"),
+      endosome = c("Eea1", "Rab5a"),
+      nuclear = c("H4c1", "H2ax", "H1-2", "Npm1")
+    ),
+    show_subcelluar = TRUE,
+    ...) {
   if (!requireNamespace("ggrepel", quietly = TRUE)) {
-    stop("\n================================================================", 
-         "\nNeed package \"ggrepel\" for this function to work.",
-         "\n================================================================")
+    stop(
+      "\n================================================================",
+      "\nNeed package \"ggrepel\" for this function to work.",
+      "\n================================================================"
+    )
   }
+  
+  if (is.null(outname) || !is.character(outname) || length(outname) != 1L || !nzchar(outname)) {
+    stop("'outname' must be a non-empty character scalar.")
+  }
+  
+  stopifnot(is.logical(show_subcelluar), length(show_subcelluar) == 1L)
   
   dots <- rlang::enexprs(...)
   
-  col_group <- rlang::enexpr(col_group)
-  
-  col_group <- if (is.null(col_group)) {
-    rlang::expr(Group)
+  col_expr <- rlang::enexpr(col_group)
+  group_col_nm <- if (is.null(col_expr)) {
+    "Group"
+  } else if (is.symbol(col_expr)) {
+    rlang::as_string(col_expr)
+  } else if (is.character(col_expr) && length(col_expr) == 1L) {
+    col_expr
   } else {
-    rlang::sym(col_group)
+    eval(col_expr)
   }
-
-  # Need species information later for case sensitivity or ignore case
   
-  nms_sub <- names(subcellular)
-  prot_all <- unique(unlist(subcellular, recursive = FALSE))
+  nms_sub <- names(subcellular) %||% character(0)
+  prot_all <- unique(unlist(subcellular, recursive = FALSE, use.names = FALSE))
   
-  if (show_subcelluar) {
+  if (isTRUE(show_subcelluar)) {
     list2env(subcellular, envir = environment())
-    highlights <- highlights[!highlights %in% prot_all]
+    highlights <- setdiff(highlights, prot_all)
   } else {
-    list2env(
-      setNames(as.list(rep(list(NULL), length(nms_sub))), nms_sub),
-      envir = environment()
-    )
-    
+    if (length(nms_sub)) {
+      list2env(
+        stats::setNames(as.list(rep(list(NULL), length(nms_sub))), nms_sub),
+        envir = environment()
+      )
+    }
     prot_all <- NULL
   }
-
+  
   dat_dir <- get_gl_dat_dir()
-  df <- readr::read_tsv(file.path(dat_dir, 'iBAQ.txt'))
+  df <- readr::read_tsv(file.path(dat_dir, "iBAQ.txt"), show_col_types = FALSE)
+  
+  if (!group_pep_by %in% names(df)) {
+    stop(sprintf("Column '%s' specified by 'group_pep_by' was not found in 'iBAQ.txt'.", group_pep_by))
+  }
   
   load(file = file.path(dat_dir, "label_scheme.rda"))
-  grps  <- label_scheme[["Group"]]
-  ugrps <- unique(grps)
-  ugrps <- ugrps[!is.na(ugrps)]
-  sids  <- label_scheme$Sample_ID
+  
+  if (!group_col_nm %in% names(label_scheme)) {
+    stop(sprintf("Column '%s' was not found in 'label_scheme'.", group_col_nm))
+  }
+  
+  grps <- label_scheme[[group_col_nm]]
+  ugrps <- unique(grps[!is.na(grps)])
+  sids <- label_scheme[["Sample_ID"]]
   
   nms <- names(df)
   cols <- grepl("^iBAQ \\(", nms)
   names(df)[cols] <- gsub("^iBAQ \\((.*)\\)$", "\\1", nms[cols])
   
-  if (!all(is.na(label_scheme$Fold_dilute))) {
-    mts <- match(sids, names(df)[cols])
-    df[, cols] <- mapply(`*`, df[, cols], label_scheme$Fold_dilute[mts])
+  if ("Fold_dilute" %in% names(label_scheme) && !all(is.na(label_scheme$Fold_dilute))) {
+    mts <- match(names(df)[cols], sids)
+    dilute_fac <- ifelse(is.na(mts), 1, label_scheme$Fold_dilute[mts])
+    df[, cols] <- sweep(as.matrix(df[, cols, drop = FALSE]), 2L, dilute_fac, `*`)
   }
   
-  if (is.null(col_group)) {
-    dfx <- 
-      dplyr::bind_cols(df[, "gene"], y = rowMeans(df[, cols], na.rm = TRUE))
+  if (!length(ugrps)) {
+    dfx <- tibble::tibble(
+      !!group_pep_by := df[[group_pep_by]],
+      Overall = rowMeans(df[, cols, drop = FALSE], na.rm = TRUE)
+    )
   } else {
-    if (all(is.na(grps))) {
-      dfx <- df
-    } else {
-      cnms  <- colnames(df)
-      
-      dfx <- lapply(ugrps, function (g) {
-        label_scheme_sub <- label_scheme |>
-          dplyr::filter(Group == g)
-        
-        df_sub <- df[, cnms %in% label_scheme_sub[["Sample_ID"]], drop = FALSE]
-        df_sub <- tibble::tibble(!!g := rowMeans(df_sub, na.rm = TRUE))
-      }) |>
-        dplyr::bind_cols()
-      dfx <- dplyr::bind_cols(df[, group_pep_by, drop = FALSE], dfx)
-    }
+    cnms <- colnames(df)
+    grp_cols <- lapply(ugrps, function(g) {
+      sub_sids <- label_scheme[["Sample_ID"]][!is.na(grps) & grps == g]
+      matched_cols <- intersect(cnms, sub_sids)
+      vals <- if (length(matched_cols)) {
+        rowMeans(df[, matched_cols, drop = FALSE], na.rm = TRUE)
+      } else {
+        rep(NA_real_, nrow(df))
+      }
+      tibble::tibble(!!g := vals)
+    }) |>
+      dplyr::bind_cols()
+    
+    dfx <- dplyr::bind_cols(df[, group_pep_by, drop = FALSE], grp_cols)
   }
   
   dfx <- dfx |>
     tidyr::pivot_longer(
-      cols = -all_of(group_pep_by),
+      cols = -dplyr::all_of(group_pep_by),
       names_to = "group",
       values_to = "y"
-    )
-
-  dfx <- dfx |>
-    dplyr::group_by(group) |>
-    dplyr::mutate(!!group_pep_by := reorder(.data[[group_pep_by]], log10(y), FUN = desc)) |>
-    dplyr::arrange(desc(y)) |>
-    dplyr::mutate(rank = dplyr::row_number())
-  fnx <- tools::file_path_sans_ext(basename(outname))
-  ext  <- tools::file_ext(outname)
+    ) |>
+    dplyr::filter(!is.na(.data[["y"]]), .data[["y"]] > 0) |>
+    dplyr::group_by(.data[["group"]]) |>
+    dplyr::mutate(
+      !!group_pep_by := stats::reorder(.data[[group_pep_by]], log10(.data[["y"]]), FUN = base::max)
+    ) |>
+    dplyr::arrange(dplyr::desc(.data[["y"]]), .by_group = TRUE) |>
+    dplyr::mutate(rank = dplyr::row_number()) |>
+    dplyr::ungroup()
   
-  readr::write_tsv(dfx, file.path(dat_dir, "Protein", 
-                                  paste0(fnx, "_iBAQ.tsv")))
-
-  dfx_high <- dplyr::bind_rows(
-    dfx[dfx$gene %in% highlights, ],
-    dfx[dfx$gene %in% prot_all, ], 
-  )
-
+  fnx <- tools::file_path_sans_ext(basename(outname))
+  out_dir <- file.path(dat_dir, "Protein")
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+  
+  readr::write_tsv(dfx, file.path(out_dir, paste0(fnx, "_iBAQ.tsv")))
+  
+  target_ids <- unique(c(highlights, prot_all))
+  dfx_high <- dfx[dfx[[group_pep_by]] %in% target_ids, , drop = FALSE]
+  
+  id_col <- dfx_high[[group_pep_by]]
   dfx_high <- dfx_high |>
     dplyr::mutate(
-      label_group = case_when(
-        gene %in% nuclear ~ "Nuclear", 
-        gene %in% cytosol ~ "Cytosol", 
-        gene %in% pm ~ "PM", 
-        gene %in% er ~ "ER", 
-        gene %in% golgi ~ "Golgi", 
-        gene %in% mito ~ "Mitochondrial", 
-        gene %in% lyso ~ "Lysosome", 
-        gene %in% endosome ~ "Endosome", 
-        # gene %in% highlights ~ "", 
-        TRUE                   ~ "Other"
+      label_group = dplyr::case_when(
+        id_col %in% nuclear ~ "Nuclear",
+        id_col %in% cytosol ~ "Cytosol",
+        id_col %in% pm ~ "PM",
+        id_col %in% er ~ "ER",
+        id_col %in% golgi ~ "Golgi",
+        id_col %in% mito ~ "Mitochondrial",
+        id_col %in% lyso ~ "Lysosome",
+        id_col %in% endosome ~ "Endosome",
+        TRUE ~ "Other"
       )
     )
   
-  readr::write_tsv(dfx_high, file.path(dat_dir, "Protein", 
-                                  paste0(fnx, "_highlight_iBAQ.tsv")))
+  readr::write_tsv(dfx_high, file.path(out_dir, paste0(fnx, "_highlight_iBAQ.tsv")))
   
-  nrow <- 1L
-  if(is.null(dots$width)) {
-    width <- if (nrow > 1L) 
-      6*length(ugrps)/nrow + 1 
-    else 
-      6*length(ugrps)/nrow
-  } 
-  else {
-    width <- eval(dots$width)
+  n_panels <- max(1L, dplyr::n_distinct(dfx$group))
+  nrow_val <- 1L
+  width <- if (is.null(dots$width)) {
+    6 * n_panels / nrow_val
+  } else {
+    eval(dots$width)
+  }
+  height <- if (is.null(dots$height)) {
+    6 * nrow_val
+  } else {
+    eval(dots$height)
   }
   
-  height <- if(is.null(dots$height))
-    6*nrow
-  else
-    eval(dots$height)
+  marker_palette <- c(
+    Mitochondrial = "#4C72B0",
+    Golgi = "#DD8452",
+    ER = "#55A868",
+    Lysosome = "#BCBDDC",
+    Nuclear = "#756BB1",
+    Cytosol = "#8C564B",
+    PM = "#E377C2",
+    Endosome = "#17BECF",
+    Other = "red"
+  )
   
-  p <- ggplot(data = dfx, mapping = aes(x = rank, y = log10(y))) +
-    geom_point(size = .5, fill = "gray", color = "#252525", shape = 21, 
-               alpha = .2, stroke = .25) +
-    geom_point(
+  p <- ggplot2::ggplot(data = dfx, mapping = ggplot2::aes(x = .data[["rank"]], y = log10(.data[["y"]]))) +
+    ggplot2::geom_point(
+      size = 0.5, fill = "gray", color = "#252525", shape = 21,
+      alpha = 0.2, stroke = 0.25
+    ) +
+    ggplot2::geom_point(
       data = dfx_high,
-      aes(x = rank, y = log10(y)),
-      size = 2, fill = "#D55E00", color = "white", shape = 21, 
-      alpha = .6, stroke = .5
-    ) 
-  
-  p <- p +
+      mapping = ggplot2::aes(x = .data[["rank"]], y = log10(.data[["y"]])),
+      size = 2, fill = "#D55E00", color = "white", shape = 21,
+      alpha = 0.6, stroke = 0.5
+    ) +
     ggrepel::geom_text_repel(
       data = dfx_high,
-      aes(label = gene, color = label_group),
+      mapping = ggplot2::aes(label = .data[[group_pep_by]], color = .data[["label_group"]]),
       size = 3,
       box.padding = 0.3,
       point.padding = 0.2,
       max.overlaps = Inf,
       segment.size = 0.25,
-      segment.color = "grey70"
-    ) 
-  
-  p <- p +
-    scale_color_manual(values = c(
-      Mitochondrial = "#4C72B0",   # muted blue
-      Golgi = "#DD8452",   # soft orange
-      ER    = "#55A868",   # muted green
-      Lysosome = "#bcbddc",
-      Nuclear = "#756bb1", 
-      Other    = "red"
-      # Other    = "grey30"
-    )) +
-    guides(color = "none") + 
-    facet_wrap(~ group) + 
-    # scale_x_continuous(breaks = scales::breaks_width(1000)) + 
-    # scale_x_continuous(limits = c(xmin, xmax)) +
-    # scale_y_continuous(limits = c(ymin, ymax)) +
-    labs(title = NULL, x = "Rank", y = expression("iBAQ ("*log[10]*")") ) +
-    theme_bw() + theme(
-      # axis.text.x  = element_blank(),
-      # axis.ticks.x = element_blank(),
-      # axis.title.x = element_blank(), 
-      panel.grid.major.x = element_blank(),
-      panel.grid.minor.x = element_blank(),
-      panel.grid.major.y = element_blank(),
-      panel.grid.minor.y = element_blank(),
+      segment.color = "grey70",
+      show.legend = FALSE
+    ) +
+    ggplot2::scale_color_manual(values = marker_palette) +
+    ggplot2::guides(color = "none") +
+    ggplot2::facet_wrap(~group) +
+    ggplot2::labs(title = NULL, x = "Rank", y = expression("iBAQ (" * log[10] * ")")) +
+    ggplot2::theme_bw() +
+    ggplot2::theme(
+      panel.grid.major.x = ggplot2::element_blank(),
+      panel.grid.minor.x = ggplot2::element_blank(),
+      panel.grid.major.y = ggplot2::element_blank(),
+      panel.grid.minor.y = ggplot2::element_blank()
     )
   
-  ggsave(file.path(dat_dir, "Protein", outname), 
-         dpi = 600, width = width, height = height)
+  ggsave_dots <- set_ggsave_dots(dots, c("filename", "plot", "width", "height"))
+  
+  rlang::eval_tidy(
+    rlang::quo(
+      ggplot2::ggsave(
+        filename = file.path(out_dir, outname),
+        plot = p,
+        dpi = 600,
+        width = width,
+        height = height,
+        !!!ggsave_dots
+      )
+    )
+  )
+  
+  invisible(p)
 }
 
 
@@ -1718,7 +2279,7 @@ pepVol <- function(
   }
   
   check_dots(c("id", "anal_type", "df2"), ...)
-  check_depreciated_args(list(c("show_labels", "topn_labels")), ...)
+  check_deprecated_args(list(c("show_labels", "topn_labels")), ...)
   
   id <- tryCatch(
     match_call_arg("normPSM", "group_psm_by"),
@@ -1903,7 +2464,7 @@ prnVol <- function(
   }
   
   check_dots(c("id", "anal_type", "df2"), ...)
-  check_depreciated_args(list(c("show_labels", "topn_labels")), ...)
+  check_deprecated_args(list(c("show_labels", "topn_labels")), ...)
   
   id <- tryCatch(
     match_call_arg("normPSM", "group_pep_by"),
@@ -1970,86 +2531,147 @@ prnVol <- function(
 }
 
 
-#' Volcano plots of peptides \code{log2FC} under proteins.
+#' Volcano plots of peptide log2 fold changes under proteins
 #'
-#'\code{pepGSPAMap} visualizes the volcano plots of peptides under the
-#'same protein.
+#' Visualizes volcano plots of peptides grouped under their parent proteins or
+#' gene-set identifiers via the `mapGSPA` workflow in `info_anal()`.
 #'
-#'@rdname prnGSPAMap
+#' @param gset_nms Character vector of gene-set collection names passed to
+#'   `check_gset_nms()` and downstream `GSPA` mapping (default
+#'   `c("go_sets", "c2_msig", "kinsub")`).
+#' @param gset_ids Optional character vector of gene-set or protein IDs used to
+#'   subset gene sets.
+#' @param grids Optional index or logical vector used to subset contrast
+#'   groups.
+#' @param id_gspa Character scalar specifying the peptide/feature identifier
+#'   column used for grouping or gene-set matching (default `"pep_seq_mod"`).
+#' @param scale_log2r Logical; controls `log2` ratio scaling and is reconciled
+#'   against `impute_na` via `match_prnSig_scale_log2r()` (default `TRUE`).
+#' @param complete_cases Logical; if `TRUE`, restricts analysis to complete cases
+#'   (default `FALSE`).
+#' @param impute_na Logical; if `TRUE`, uses imputed-NA data and scaling rules
+#'   (default `FALSE`).
+#' @param df Optional primary data frame or tibble passed to `info_anal()`.
+#' @param df2 Optional secondary data frame or file specification passed to
+#'   `info_anal()`.
+#' @param filepath Optional output directory path passed to `info_anal()`.
+#' @param filename Optional base output file name passed to `info_anal()`.
+#' @param fml_nms Optional character vector of formula/contrast names.
+#' @param adjP Logical; if `TRUE`, uses adjusted p-values (default `FALSE`).
+#' @param topn_labels Non-negative numeric scalar specifying how many top
+#'   features per contrast to label (default `20`).
+#' @param add_id_table Logical; if `TRUE`, includes an identifier lookup table
+#'   (default `TRUE`).
+#' @param show_sig Character scalar controlling significance display:
+#'   `"none"`, `"pVal"`, or `"qVal"` (default `"none"`).
+#' @param show_passed_only Logical; if `TRUE`, restricts display to entries
+#'   passing significance thresholds (default `TRUE`).
+#' @param gspval_cutoff Numeric p-value cutoff for gene-set significance
+#'   (default `5e-2`).
+#' @param gslogFC_cutoff Numeric `log2` fold-change cutoff for gene sets
+#'   (default `log2(1.2)`).
+#' @param topn_gsets Numeric scalar limiting the number of top gene sets
+#'   displayed (default `Inf`).
+#' @param theme Optional `ggplot2` theme object.
+#' @param use_gl_bg Logical; if `TRUE`, uses a background layer in downstream
+#'   rendering (default `FALSE`).
+#' @param is_subcellular Logical; if `TRUE`, enables subcellular annotation and
+#'   filtering (default `FALSE`).
+#' @param show_gspa_cutoff_lines Logical; if `TRUE`, draws gene-set cutoff lines
+#'   (default `TRUE`).
+#' @param ... Additional arguments passed to `info_anal()` and its returned
+#'   plotting closure. Note that `id` and `anal_type` are disallowed in `...`.
 #'
-#'@import purrr dplyr
-#'@export
-pepGSPAMap <- function (gset_nms = c("go_sets", "c2_msig", "kinsub"), 
-                        gset_ids = NULL, grids = NULL, id_gspa = "pep_seq_mod", 
-                        scale_log2r = TRUE, complete_cases = FALSE, 
-                        impute_na = FALSE, df = NULL, df2 = NULL, 
-                        filepath = NULL, filename = NULL, fml_nms = NULL, 
-                        adjP = FALSE, topn_labels = 20, add_id_table = TRUE, 
-                        show_sig = "none", show_passed_only = TRUE, 
-                        gspval_cutoff = 5E-2, gslogFC_cutoff = log2(1.2), 
-                        topn_gsets = Inf, theme = NULL, use_gl_bg = FALSE, 
-                        is_subcellular = FALSE, show_gspa_cutoff_lines = TRUE, 
-                        ...) 
-{
+#' @rdname prnGSPAMap
+#' @import purrr dplyr
+#' @export
+pepGSPAMap <- function(
+    gset_nms = c("go_sets", "c2_msig", "kinsub"),
+    gset_ids = NULL, grids = NULL, id_gspa = "pep_seq_mod",
+    scale_log2r = TRUE, complete_cases = FALSE,
+    impute_na = FALSE, df = NULL, df2 = NULL,
+    filepath = NULL, filename = NULL, fml_nms = NULL,
+    adjP = FALSE, topn_labels = 20, add_id_table = TRUE,
+    show_sig = "none", show_passed_only = TRUE,
+    gspval_cutoff = 5E-2, gslogFC_cutoff = log2(1.2),
+    topn_gsets = Inf, theme = NULL, use_gl_bg = FALSE,
+    is_subcellular = FALSE, show_gspa_cutoff_lines = TRUE,
+    ...) {
   check_dots(c("id", "anal_type"), ...)
   
-  check_depreciated_args(
-    list(c("pval_cutoff", "gspval_cutoff"), 
-         c("logFC_cutoff", "gslogFC_cutoff"), 
-         c("show_labels", "topn_labels")), ...)
+  check_deprecated_args(
+    list(
+      c("pval_cutoff", "gspval_cutoff"),
+      c("logFC_cutoff", "gslogFC_cutoff"),
+      c("show_labels", "topn_labels")
+    ),
+    ...
+  )
   
   id <- tryCatch(
-    match_call_arg("normPSM", "group_psm_by"), 
-    error = function(e) NA)
+    match_call_arg("normPSM", "group_psm_by"),
+    error = function(e) NA_character_
+  )
   
-  if (is.na(id)) {
+  if (length(id) != 1L || is.na(id)) {
     id <- tryCatch(
-      match_call_arg("makePepDIANN", "group_psm_by"), 
-      error = function(e) NA)
+      match_call_arg("makePepDIANN", "group_psm_by"),
+      error = function(e) NA_character_
+    )
   }
   
-  if (is.na(id)) {
+  if (length(id) != 1L || is.na(id)) {
     id <- "pep_seq_mod"
   }
-
-  stopifnot(id %in% c("pep_seq", "pep_seq_mod"), length(id) == 1L)
+  
+  stopifnot(length(id) == 1L, id %in% c("pep_seq", "pep_seq_mod"))
   
   scale_log2r <- match_prnSig_scale_log2r(
-    scale_log2r = scale_log2r, impute_na = impute_na)
+    scale_log2r = scale_log2r,
+    impute_na = impute_na
+  )
   
-  stopifnot(show_sig %in% c("none", "pVal", "qVal"), 
-            length(show_sig) == 1L)
+  show_sig <- match.arg(show_sig, choices = c("none", "pVal", "qVal"))
   
   check_gset_nms(gset_nms)
-  
   reload_expts()
   
-  info_anal(df = df, 
-            df2 = df2, 
-            id = id, 
-            id_gspa = id_gspa,
-            filepath = filepath, 
-            filename = filename, 
-            scale_log2r = scale_log2r, 
-            complete_cases = complete_cases, 
-            impute_na = impute_na, 
-            anal_type = "mapGSPA")(
-              fml_nms = fml_nms, 
-              gset_ids = gset_ids, 
-              grids = grids, 
-              adjP = adjP, 
-              topn_labels = topn_labels, 
-              add_id_table = add_id_table, 
-              gspval_cutoff = gspval_cutoff, 
-              gslogFC_cutoff = gslogFC_cutoff, 
-              show_gspa_cutoff_lines = show_gspa_cutoff_lines, 
-              topn_gsets = topn_gsets, 
-              show_sig = show_sig,
-              gset_nms = gset_nms, 
-              use_gl_bg = use_gl_bg, 
-              theme = theme, 
-              is_subcellular = is_subcellular, 
-              ...)
+  plot_runner <- info_anal(
+    df = df,
+    df2 = df2,
+    id = id,
+    id_gspa = id_gspa,
+    filepath = filepath,
+    filename = filename,
+    scale_log2r = scale_log2r,
+    complete_cases = complete_cases,
+    impute_na = impute_na,
+    anal_type = "mapGSPA"
+  )
+  
+  if (!is.function(plot_runner)) {
+    return(invisible(plot_runner))
+  }
+  
+  plot_runner(
+    fml_nms = fml_nms,
+    gset_ids = gset_ids,
+    grids = grids,
+    adjP = adjP,
+    topn_labels = topn_labels,
+    add_id_table = add_id_table,
+    gspval_cutoff = gspval_cutoff,
+    gslogFC_cutoff = gslogFC_cutoff,
+    show_gspa_cutoff_lines = show_gspa_cutoff_lines,
+    topn_gsets = topn_gsets,
+    show_sig = show_sig,
+    show_passed_only = show_passed_only,
+    gset_nms = gset_nms,
+    use_gl_bg = use_gl_bg,
+    theme = theme,
+    is_subcellular = is_subcellular,
+    ...
+  )
 }
 
 
@@ -2192,7 +2814,7 @@ prnGSPAMap <- function(
   
   check_dots(c("id", "anal_type"), ...)
   
-  check_depreciated_args(
+  check_deprecated_args(
     list(
       c("pval_cutoff", "gspval_cutoff"),
       c("logFC_cutoff", "gslogFC_cutoff"),
@@ -2320,9 +2942,9 @@ GeomTable <- ggplot2::ggproto(
     
     d <- coord$transform(corners, panel_scales)
     
-    tbl <- utils::read.csv(text = data$table, header = TRUE)
+    tbl <- utils::read.csv(text = as.character(data$table)[1L], header = TRUE)
     
-    rnames_raw <- data$rownames
+    rnames_raw <- as.character(data$rownames)
     if (length(rnames_raw) == 1L && !is.na(rnames_raw) && nzchar(rnames_raw)) {
       rnames <- unlist(strsplit(rnames_raw, "|", fixed = TRUE), use.names = FALSE)
       if (length(rnames) == nrow(tbl)) {
@@ -2364,11 +2986,14 @@ GeomTable <- ggplot2::ggproto(
 
 #' Generates Unique Suffixes for Panel Table Grobs
 #'
-#' @return Integer counter incremented on each call.
+#' @return Integer counter incremented on each call, starting at `1L`.
 #' @noRd
 facet_id <- local({
-  idx <- 1L
+  idx <- 0L
   function() {
+    if (idx >= .Machine$integer.max - 1L) {
+      idx <<- 0L
+    }
     idx <<- idx + 1L
     idx
   }
@@ -2402,11 +3027,28 @@ geom_table <- function(mapping = NULL, data = NULL, stat = "identity",
 }
 
 
-#' Converts a data frame column to a csv vector
-#' 
-#' @param x A data frame column.
-to_csv_ <- function(x) 
-{
-  paste(capture.output(write.csv(x, stdout(), row.names = F)), collapse = "\n")
+#' Format a data frame or table as a CSV string
+#'
+#' Serializes a data frame, tibble, or vector to a single newline-delimited
+#' CSV string without row names.
+#'
+#' @param x A data frame, tibble, or vector to format as CSV text.
+#'
+#' @return A character scalar containing the serialized CSV lines separated by
+#'   `"\n"`.
+#' @noRd
+to_csv_ <- function(x) {
+  if (is.null(x)) {
+    return("")
+  }
+  
+  if (!is.data.frame(x) && !is.matrix(x)) {
+    x <- data.frame(value = x, check.names = FALSE, stringsAsFactors = FALSE)
+  }
+  
+  con <- textConnection("out_lines", open = "w", local = TRUE)
+  on.exit(close(con), add = TRUE)
+  
+  utils::write.csv(x, file = con, row.names = FALSE)
+  paste(out_lines, collapse = "\n")
 }
-

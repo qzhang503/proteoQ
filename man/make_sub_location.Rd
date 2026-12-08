@@ -8,6 +8,7 @@ make_sub_location(
   df2,
   res_score_co,
   type_supervision = "both",
+  transfer_svm = FALSE,
   id = "gene",
   dat_dir = NULL,
   filepath = NULL,
@@ -28,6 +29,10 @@ fractions).}
 \item{type_supervision}{Supervision mode for use with supervised learning:
 \code{"sole"} for supervised learning only; \code{"both"} for both
 supervised and unsupervised learning.}
+
+\item{transfer_svm}{Logical; if \code{TRUE} and \code{type_supervision =
+"both"}, an SVM is used to assign proteins that were not classified by
+proteoQ top-feature labeling. Defaults to \code{FALSE}.}
 
 \item{id}{Identifier column name (e.g., \code{"gene"}).}
 

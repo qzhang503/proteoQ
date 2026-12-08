@@ -30,6 +30,7 @@ plotSubcellular(
   filepath = NULL,
   filename = NULL,
   type_supervision = "both",
+  transfer_svm = FALSE,
   qt = 0.5,
   min_prob_co = 0.2,
   method_prob_co = c("dynamic", "static"),
@@ -94,6 +95,10 @@ subtypes.}
 
 \item{type_supervision}{Supervision mode passed downstream (e.g.,
 \code{"both"}).}
+
+\item{transfer_svm}{Logical; if \code{TRUE} and \code{type_supervision =
+"both"}, an SVM is used to assign proteins that were not classified by
+proteoQ top-feature labeling. Defaults to \code{FALSE}.}
 
 \item{qt}{Quantile of protein localization scores within a leading
 subcellular compartment for thresholding subcellular compartment

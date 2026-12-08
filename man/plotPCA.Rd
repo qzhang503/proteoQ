@@ -66,17 +66,17 @@ plotted by observations. Alternatively at \code{type = feats}, features
 (peptides or proteins) are in rows and observations (samples) are in
 columns. The principal components are then plotted by features.}
 
-\item{dimension}{Numeric; The desired dimension for pairwise visualization.
-The default is 2.}
+\item{dimension}{Numeric dimension count for pairwise plotting. Default is
+`2`.}
 
 \item{folds}{Not currently used. Integer; the degree of folding data into
 subsets. The default is one without data folding.}
 
-\item{show_ids}{Logical; if TRUE, shows the sample IDs in \code{MDS/PCA}
-plots. The default is TRUE.}
+\item{show_ids}{Logical; if `TRUE`, displays sample IDs on MDS plots.
+Default is `TRUE`.}
 
-\item{show_ellipses}{Logical; if TRUE, shows the ellipses by sample groups
-according to \code{col_group}. The default is FALSE.}
+\item{show_ellipses}{Logical; if `TRUE`, draws group ellipses according to
+`col_group`. Default is `FALSE`.}
 
 \item{col_group}{Character string to a column key in \code{expt_smry.xlsx}.
 Samples corresponding to non-empty entries under \code{col_group} will be
@@ -89,62 +89,6 @@ Numeric values under which will be used for the left-to-right arrangement of
 samples in graphic outputs or top-to-bottom arrangement in text outputs. At
 the NULL default, the column key \code{Order} will be used. If values under
 column \code{Order} are left blank, samples will be ordered by their names.}
-
-\item{col_color}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{color} aesthetics in plots. At
-the NULL default, the column key \code{Color} will be used. If NA, bypasses
-the aesthetics (a means to bypass the look-up of column \code{Color} and
-handle duplication in aesthetics).}
-
-\item{col_fill}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{fill} aesthetics in plots. At
-the NULL default, the column key \code{Fill} will be used. If NA, bypasses
-the aesthetics (a means to bypass the look-up of column \code{Fill} and
-handle duplication in aesthetics).}
-
-\item{col_shape}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{shape} aesthetics in plots. At
-the NULL default, the column key \code{Shape} will be used. If NA, bypasses
-the aesthetics (a means to bypass the look-up of column \code{Shape} and
-handle duplication in aesthetics).}
-
-\item{col_size}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{size} aesthetics in plots. At
-the NULL default, the column key \code{Size} will be used. If NA, bypasses
-the aesthetics (a means to bypass the look-up of column \code{Size} and
-handle duplication in aesthetics).}
-
-\item{col_alpha}{Character string to a column key in \code{expt_smry.xlsx}.
-Values under which will be used for the \code{alpha} (transparency)
-aesthetics in plots. At the NULL default, the column key \code{Alpha} will
-be used. If NA, bypasses the aesthetics (a means to bypass the look-up of
-column \code{Alpha} and handle duplication in aesthetics).}
-
-\item{color_brewer}{Character string to the name of a color brewer for use in
-\href{https://ggplot2.tidyverse.org/reference/scale_brewer.html}{ggplot2::scale_color_brewer},
- i.e., \code{color_brewer = Set1}. At the NULL default, the setting in
-\code{ggplot2} will be used.}
-
-\item{fill_brewer}{Character string to the name of a color brewer for use in
-\href{https://ggplot2.tidyverse.org/reference/scale_brewer.html}{ggplot2::scale_fill_brewer},
- i.e., \code{fill_brewer = Spectral}. At the NULL default, the setting in
-\code{ggplot2} will be used.}
-
-\item{size_manual}{Numeric vector to the scale of sizes for use in
-\href{https://ggplot2.tidyverse.org/reference/scale_manual.html}{ggplot2::scale_size_manual},
- i.e., \code{size_manual = c(8, 12)}. At the NULL default, the setting in
-\code{ggplot2} will be used.}
-
-\item{shape_manual}{Numeric vector to the scale of shape IDs for use in
-\href{https://ggplot2.tidyverse.org/reference/scale_manual.html}{ggplot2::scale_shape_manual},
- i.e., \code{shape_manual = c(5, 15)}. At the NULL default, the setting in
-\code{ggplot2} will be used.}
-
-\item{alpha_manual}{Numeric vector to the scale of transparency of objects for
-use in
-\href{https://ggplot2.tidyverse.org/reference/scale_manual.html}{ggplot2::scale_alpha_manual}
- , i.e., \code{alpha_manual = c(.5, .9)}. At the NULL default, the setting
-in \code{ggplot2} will be used.}
 
 \item{scale_log2r}{Logical; if TRUE, adjusts \code{log2FC} to the same scale
 of standard deviation across all samples. The default is TRUE. At

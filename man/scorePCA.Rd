@@ -79,7 +79,8 @@ performed if the fields under the indicated group column is empty.}
 \item{folds}{Not currently used. Integer; the degree of folding data into
 subsets. The default is one without data folding.}
 
-\item{out_file}{A file path object to an output file.}
+\item{out_file}{Character path to the output tab-delimited file written via
+`readr::write_tsv()`.}
 
 \item{...}{\code{filter_}: Variable argument statements for the row filtration
 against data in a primary file linked to \code{df}. See also

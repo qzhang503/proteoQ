@@ -63,9 +63,8 @@ scaled by observations (samples).}
 \item{choice}{Character string; the PCA method in \code{c("prcomp")}. The
 default is "prcomp".}
 
-\item{method}{Character string; the distance measure in one of c("euclidean",
-"maximum", "manhattan", "canberra", "binary") for \code{\link[stats]{dist}}.
-The default method is "euclidean".}
+\item{method}{Character scalar distance metric passed to `stats::dist()`
+(default `"euclidean"`).}
 
 \item{type}{Character string indicating the type of PCA by either
 \emph{observations} or \emph{features}. At the \code{type = obs} default,
@@ -84,7 +83,8 @@ performed if the fields under the indicated group column is empty.}
 \item{folds}{Not currently used. Integer; the degree of folding data into
 subsets. The default is one without data folding.}
 
-\item{out_file}{A file path object to an output file.}
+\item{out_file}{Character path to the output tab-delimited file written via
+`readr::write_tsv()`.}
 
 \item{...}{\code{filter_}: Variable argument statements for the row filtration
 against data in a primary file linked to \code{df}. See also

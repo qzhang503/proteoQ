@@ -3617,7 +3617,7 @@ check_dots <- function (blacklist = NULL, ...)
 #' @param ... A list of arguments for checking. The depreciated argument(s) are
 #'   no longer in the formalArgs of a function. If present, they will be in
 #'   \code{...}.
-check_depreciated_args <- function (blacklist = NULL, ...) 
+check_deprecated_args <- function (blacklist = NULL, ...) 
 {
   dots <- rlang::enexprs(...)
   old_args <- purrr::map_chr(blacklist, `[[`, 1)

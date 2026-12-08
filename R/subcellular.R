@@ -33,6 +33,9 @@
 #' @param filename Optional output filename used to derive prefix and suffix.
 #' @param type_supervision Supervision mode passed downstream (e.g.,
 #'   \code{"both"}).
+#' @param transfer_svm Logical; if \code{TRUE} and \code{type_supervision =
+#'   "both"}, an SVM is used to assign proteins that were not classified by
+#'   proteoQ top-feature labeling. Defaults to \code{FALSE}.
 #' @param qt Quantile of protein localization scores within a leading
 #'   subcellular compartment for thresholding subcellular compartment
 #'   specificity.
@@ -79,6 +82,7 @@ plotSubcellular <- function(
     filepath = NULL,
     filename = NULL,
     type_supervision = "both",
+    transfer_svm = FALSE, 
     qt = 0.5,
     min_prob_co = 0.2,
     method_prob_co = c("dynamic", "static"),
@@ -179,7 +183,7 @@ plotSubcellular <- function(
     col_cluster = col_cluster,
     col_x = col_x,
     col_y = col_y,
-    type_supervision = type_supervision,
+    type_supervision = type_supervision, # Not used
     min_prob_co = min_prob_co,
     tie_method = tie_method
   )
@@ -239,6 +243,7 @@ plotSubcellular <- function(
     df2 = df2,
     res_score_co = res_score_co,
     type_supervision = type_supervision,
+    transfer_svm = transfer_svm, 
     id = id,
     dat_dir = dat_dir,
     filepath = filepath,
@@ -266,6 +271,9 @@ plotSubcellular <- function(
 #' @param type_supervision Supervision mode for use with supervised learning:
 #'   \code{"sole"} for supervised learning only; \code{"both"} for both
 #'   supervised and unsupervised learning.
+#' @param transfer_svm Logical; if \code{TRUE} and \code{type_supervision =
+#'   "both"}, an SVM is used to assign proteins that were not classified by
+#'   proteoQ top-feature labeling. Defaults to \code{FALSE}.
 #' @param id Identifier column name (e.g., \code{"gene"}).
 #' @param dat_dir Working data directory.
 #' @param filepath File path to trend results.
@@ -285,6 +293,7 @@ make_sub_location <- function(
     df2,
     res_score_co,
     type_supervision = "both",
+    transfer_svm = FALSE, 
     id = "gene",
     dat_dir = NULL,
     filepath = NULL,
@@ -317,12 +326,13 @@ make_sub_location <- function(
         by = join_cols
       )
     
-    # Keep the original data structure; do not filter
+    # Keep the original data structure; do not filter; 
     # may split by "score_co" if no ties are allowed
     df <- lapply(split(df, df[[col_fraction]]), function(x) {
       frac <- x[[col_fraction]][[1]]
       sco <- if (length(x[["score_co"]])) x[["score_co"]][[1]] else NA_real_
       
+      # Initialization
       x[["sub_location"]] <- NA_character_
       
       # e.g. is.na if without a leading organelle being assigned
@@ -336,7 +346,7 @@ make_sub_location <- function(
       dplyr::bind_rows() |>
       dplyr::select(-dplyr::all_of("score_co"))
     
-    ## 2. Apply SVM results for proteins without a leading organelle being assigned
+    ## 2. Apply SVM results for proteins without a leading compartment being assigned
     if (is_supervised) {
       df_fst <- df |>
         dplyr::ungroup() |>
@@ -358,9 +368,11 @@ make_sub_location <- function(
         return(df)
       }
       
-      if (type_supervision == "both") {
+      if (type_supervision == "both" && transfer_svm) {
+        df[["from_svm"]] <- FALSE
         rows <- is.na(df[["sub_location"]]) & !is.na(df_fst[["svm"]])
         df[["sub_location"]][rows] <- df_fst[["svm"]][rows]
+        df[["from_svm"]][rows] <- TRUE
         rm(list = c("rows"))
       }
     }
@@ -371,8 +383,9 @@ make_sub_location <- function(
     }
     
     # Update data; dynamic can be too strict
+    # (Also applied to unsupervised learning) 
     if (method_prob_co == "dynamic") {
-      prob_co_new <- find_supervised_prob_co(
+      prob_co_new <- find_gmm_prob_cutoff(
         df,
         k = 2,
         min_prob_co = min_prob_co,
@@ -439,7 +452,7 @@ calc_logit_mix <- function(df, k = 2, eps = 1e-4, seed = 42) {
 #' @param eps Small boundary tolerance used to clamp \code{purity} away from
 #'   \code{0} and \code{1} before logit transformation.
 #' @param seed Random seed for reproducible mixture estimation.
-find_supervised_prob_co <- function(
+find_gmm_prob_cutoff <- function(
     df,
     k = 2,
     threshold = 0.05,
@@ -1078,7 +1091,7 @@ hassign_compartment_to_trend_cluster <- function(
     col_cluster = "cluster",
     col_x = NULL,
     col_y = NULL,
-    type_supervision = "both",
+    type_supervision = "both", # Not used
     min_prob_co = 0.2,
     tie_method = "none") {
   if (length(col_subtype) && col_subtype %in% names(df_med)) {
@@ -1390,6 +1403,7 @@ plot_prnSubcellular <- function(
     levels_subtype = NULL,
     tie_method = "none",
     type_supervision = c("sole", "both"),
+    transfer_svm = FALSE, 
     qt = 0.5,
     min_prob_co = 0.2,
     method_prob_co = c("dynamic", "static"),
@@ -1443,7 +1457,7 @@ plot_prnSubcellular <- function(
   
   reload_expts()
   
-  info_anal(
+  runner <- info_anal(
     id = id,
     col_select = col_select,
     col_group = NULL,
@@ -1457,7 +1471,9 @@ plot_prnSubcellular <- function(
     impute_na = impute_na,
     df = NULL,
     anal_type = "Subcellular_plot"
-  )(
+  )
+  
+  runner(
     levels_group = levels_group,
     col_fraction = col_fraction,
     levels_fraction = levels_fraction,
@@ -1470,6 +1486,7 @@ plot_prnSubcellular <- function(
     ext = ext,
     data_type = data_type,
     type_supervision = type_supervision,
+    transfer_svm = transfer_svm, 
     qt = qt,
     min_prob_co = min_prob_co,
     method_prob_co = method_prob_co,
@@ -1538,7 +1555,7 @@ svmSubcell <- function(
     levels_ref_compartments = NULL,
     type_supervision = c("both", "sole"),
     ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)),
-    adjust_weights = TRUE,
+    adjust_weights = FALSE,
     use_cache = FALSE,
     seed = 42,
     ...) {
@@ -1596,7 +1613,7 @@ svmSubcell <- function(
       col_subtype = col_subtype,
       col_fraction = col_fraction,
       filepath = filepath,
-      type_supervision = type_supervision,
+      type_supervision = type_supervision, # Not used
       ranges = ranges,
       adjust_weights = adjust_weights,
       use_cache = use_cache,
@@ -1653,7 +1670,7 @@ train_loc_svm <- function(
     col_fraction = NULL,
     filepath = NULL,
     ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)),
-    adjust_weights = TRUE,
+    adjust_weights = FALSE,
     use_cache = FALSE,
     seed = 42L,
     ...) {
@@ -1722,21 +1739,6 @@ train_loc_svm <- function(
     "Set 'cost' to: ", cost_val, "\n",
     "set 'gamma' to: ", gamma_val, "\n"
   )
-  
-  # Retrain an SVM using updated reference data and apply the same SVM pars
-  # May need to define a new parameter: reuse_svm_pars, re_classify && use_cache
-  if (FALSE && type_supervision == "both") {
-    svm_model <- e1071::svm(
-      formula = stats::reformulate(".", response = col_y),
-      data = df_train,
-      kernel = "radial",
-      class.weights = weights,
-      cost = cost_val,
-      gamma = gamma_val,
-      probability = TRUE,
-      scale = TRUE
-    )
-  }
   
   # Calculate training set priors (class proportions)
   priors_raw <- as.numeric(table(df_train[[col_y]]) / nrow(df_train))
@@ -2546,26 +2548,26 @@ join_subcell_group <- function(
 #' Runs an end-to-end supervised and optional unsupervised subcellular
 #' classification workflow: prepares intensity/trend data, trains radial-kernel
 #' SVM models per subtype via \code{\link{svmSubcell}}, clusters predicted
-#' probabilities/localization scores via \code{\link{cluster_svmprobs}},
-#' joins sample group metadata via \code{\link{join_subcell_group}}, and
-#' summarizes/plots compartment scores via \code{\link{plot_prnSubcellular}}
-#' and \code{\link{plotTrend}}.
+#' probabilities/localization scores via \code{\link{cluster_svmprobs}}, joins
+#' sample group metadata via \code{\link{join_subcell_group}}, and
+#' summarizes/plots compartment scores via \code{\link{plot_prnSubcellular}} and
+#' \code{\link{plotTrend}}.
 #'
 #' @param id Character string; one of \code{"pep_seq"}, \code{"pep_seq_mod"},
 #'   \code{"prot_acc"}, and \code{"gene"}.
 #' @param species Character string specifying the species (\code{"human"},
 #'   \code{"mouse"}, or \code{"rat"}) for identifying reference subcellular
 #'   markers.
-#' @param n_clust Integer vector giving the range of cluster numbers to evaluate.
-#'   Defaults to \code{16:36}.
+#' @param n_clust Integer vector giving the range of cluster numbers to
+#'   evaluate. Defaults to \code{16:36}.
 #' @param df_ref Optional data frame of reference subcellular markers. See the
 #'   package reference documentation for expected columns.
 #' @param col_ref Column name in \code{df_ref} indicating subcellular
 #'   compartment classes (e.g., \code{"location"} or \code{"location_slim3"}).
 #'   Determined automatically when \code{NULL}.
 #' @param col_group Column name in the sample metadata defining data groups.
-#' @param levels_group Character vector specifying the ordering of data groups on
-#'   the X-axis in visualizations. These represent pseudo-group levels, which
+#' @param levels_group Character vector specifying the ordering of data groups
+#'   on the X-axis in visualizations. These represent pseudo-group levels, which
 #'   typically differ from experimental group levels based on sample fractions.
 #' @param col_fraction Column name specifying subcellular fractions.
 #' @param levels_fraction Character vector specifying the levels of subcellular
@@ -2576,11 +2578,14 @@ join_subcell_group <- function(
 #' @param levels_subtype Character vector specifying sample subtype levels
 #'   (e.g., \code{c("Control", "Treated")}).
 #' @param col_score Character string specifying the score metric; one of
-#'   \code{"loc_score"} (incorporates entropy effects) or \code{"purity"}
-#'   (uses pseudo-fraction purity).
+#'   \code{"loc_score"} (incorporates entropy effects) or \code{"purity"} (uses
+#'   pseudo-fraction purity).
 #' @param type_supervision Character string specifying supervision mode:
 #'   \code{"both"} for supervised and unsupervised learning, or \code{"sole"}
 #'   for supervised learning only.
+#' @param transfer_svm Logical; if \code{TRUE} and \code{type_supervision =
+#'   "both"}, an SVM is used to assign proteins that were not classified by
+#'   proteoQ top-feature labeling. Defaults to \code{FALSE}.
 #' @param qt Numeric quantile threshold of protein localization scores within a
 #'   leading subcellular compartment used to assess compartment specificity.
 #' @param choice Unsupervised clustering method used to group supervised
@@ -2588,18 +2593,18 @@ join_subcell_group <- function(
 #'   \code{"pam"}, or \code{"fanny"}.
 #' @param min_prob_co Minimum probability cutoff separating high- and
 #'   low-probability profiles when \code{method_prob_co = "static"} and
-#'   \code{type_supervision = "both"}. When \code{NA}, defaults to
-#'   \code{min(2 / n_fracs, 0.5)}, where \code{n_fracs} is the number of unique
-#'   experimental subcellular fractions.
-#' @param method_prob_co Method for determining \code{min_prob_co} in
-#'   supervised learning: \code{"static"} uses \code{min_prob_co} directly;
+#'   \code{type_supervision = "both"}. When \code{NA}, defaults to \code{min(2 /
+#'   n_fracs, 0.5)}, where \code{n_fracs} is the number of unique experimental
+#'   subcellular fractions.
+#' @param method_prob_co Method for determining \code{min_prob_co} in supervised
+#'   learning: \code{"static"} uses \code{min_prob_co} directly;
 #'   \code{"dynamic"} infers the cutoff from the data.
 #' @param threshold Numeric significance or filtering threshold passed
 #'   downstream.
 #' @param min_prot_n_peps Minimum integer number of detected peptides per
 #'   protein required for inclusion.
-#' @param ranges Named list with \code{cost} and \code{gamma} numeric vectors for
-#'   grid search with an SVM radial kernel.
+#' @param ranges Named list with \code{cost} and \code{gamma} numeric vectors
+#'   for grid search with an SVM radial kernel.
 #' @param adjust_weights Logical; whether to adjust class weights using Bayesian
 #'   priors.
 #' @param dat_dir Working data directory. Defaults to \code{get_gl_dat_dir()}.
@@ -2634,6 +2639,7 @@ classify_subcellular_supervised <- function(
     levels_subtype = NULL,
     col_score = c("loc_score", "purity"),
     type_supervision = c("both", "sole"),
+    transfer_svm = FALSE, 
     qt = 0.75,
     choice = c("cmeans", "clara", "kmeans", "pam", "fanny"),
     min_prob_co = NA,
@@ -2825,6 +2831,7 @@ classify_subcellular_supervised <- function(
     levels_fraction = levels_fraction,
     levels_ref_compartments = levels_ref_compartments,
     type_supervision = type_supervision,
+    transfer_svm = transfer_svm, 
     # Default probability cut-off at method_prob_co = "static"
     min_prob_co = min_prob_co,
     method_prob_co = method_prob_co,
@@ -3907,12 +3914,44 @@ plot_umap <- function(
   ymin <- eval(dots$ymin)
   ymax <- eval(dots$ymax)
   
-  if (is.null(xmin)) xmin <- -12
-  if (is.null(xmax)) xmax <- 12
-  if (is.null(ymin)) ymin <- -12
-  if (is.null(ymax)) ymax <- 12
+  if (is.null(xmin)) xmin <- -15
+  if (is.null(xmax)) xmax <- 15
+  if (is.null(ymin)) ymin <- -15
+  if (is.null(ymax)) ymax <- 15
   
   dots$xmin <- dots$xmax <- dots$ymin <- dots$ymax <- NULL
+  
+  local({
+    if (!is.null(polygons)) {
+      vals_poly <- unlist(polygons, recursive = TRUE, use.names = FALSE)
+      max_poly <- max(vals_poly, na.rm = TRUE)
+      min_poly <- min(vals_poly, na.rm = TRUE)
+      
+      if (max_poly > xmax) {
+        warning(
+          "The maximum polygon value ", max_ploy, 
+          " is greater than xmax = ", xmax)
+      }
+      
+      if (max_poly > ymax) {
+        warning(
+          "The maximum polygon value ", max_ploy, 
+          " is greater than ymax = ", ymax)
+      }
+      
+      if (min_poly < xmin) {
+        warning(
+          "The minimum polygon value ", min_poly, 
+          " is less than xmin = ", xmin)
+      }
+      
+      if (min_poly < ymin) {
+        warning(
+          "The minimum polygon value ", min_poly, 
+          " is less than ymin = ", ymin)
+      }
+    }
+  })
   
   if (highlight_markers) {
     plot_sc_markers(

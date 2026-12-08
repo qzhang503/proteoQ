@@ -59,6 +59,7 @@ export(pepMDS)
 export(pepPCA)
 export(pepSig)
 export(pepVol)
+export(plotVolcano)
 export(plot_ibaq)
 export(plot_metaNMF)
 export(plot_pepNMFCoef)
@@ -139,7 +140,6 @@ importFrom(fastmatch,
   fmatch
 )
 importFrom(fs,file_info)
-importFrom(limma,vennDiagram)
 importFrom(magrittr,
   "%$%",
   "%<>%",

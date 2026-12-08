@@ -2,7 +2,7 @@
 % Please edit documentation in R/volcanos.R
 \name{fullVolcano}
 \alias{fullVolcano}
-\title{Volcano plots for all proteins or peptides in a data set}
+\title{Volcano plots for all proteins or peptides in a dataset}
 \usage{
 fullVolcano(
   df = NULL,
@@ -24,69 +24,56 @@ fullVolcano(
 )
 }
 \arguments{
-\item{df}{The name of a primary data file. By default, it will be determined
-automatically after matching the types of data and analysis with an
-\code{id} among \code{c("pep_seq", "pep_seq_mod", "prot_acc", "gene")}. A
-primary file contains normalized peptide or protein data and is among
-\code{c("Peptide.txt", "Peptide_pVal.txt", "Peptide_impNA_pVal.txt",
-"Protein.txt", "Protein_pVal.txt", "protein_impNA_pVal.txt")}. For analyses
-require the fields of significance p-values, the \code{df} will be one of
-\code{c("Peptide_pVal.txt", "Peptide_impNA_pVal.txt", "Protein_pVal.txt",
-"protein_impNA_pVal.txt")}.}
+\item{df}{Data frame or tibble containing quantitative and contrast columns.}
 
-\item{id}{Character string; one of \code{pep_seq}, \code{pep_seq_mod},
-\code{prot_acc} and \code{gene}.}
+\item{id}{Character scalar giving the feature identifier column name in `df`
+(default `"gene"`).}
 
-\item{contrast_groups}{The contrast groups defined under a formula at \code{fml_nm}.}
+\item{contrast_groups}{Character vector of contrast groups defined under a
+formula at `fml_nm`.}
 
-\item{theme}{Optional ggplot2 theme object applied to plots. Default is
-`NULL`.}
+\item{theme}{Optional `ggplot2` theme object applied to the volcano plot.}
 
-\item{fml_nm}{A character string; the name of \code{fml}.}
+\item{fml_nm}{Character scalar naming the formula/contrast subdirectory.}
 
-\item{filepath}{A file path to output results. By default, it will be
-determined automatically by the name of the calling function and the value
-of \code{id} in the \code{call}.}
+\item{filepath}{Output base directory path.}
 
-\item{filename}{A representative file name to outputs. By default, the
-name(s) will be determined automatically. For text files, a typical file
-extension is \code{.txt}. For image files, they are typically saved via
-\code{\link[ggplot2]{ggsave}} or \code{\link[pheatmap]{pheatmap}} where the
-image type will be determined by the extension of the file name.}
+\item{filename}{Output file name (including extension) written under
+`file.path(filepath, fml_nm)`.}
 
-\item{adjP}{Logical; if `TRUE`, use adjusted p-values (Benjamini-Hochberg)
-on the y-axis instead of raw p-values. Default is `FALSE`.}
+\item{adjP}{Logical; if `TRUE`, defaults the y-axis label to adjusted
+p-values (default `FALSE`).}
 
-\item{topn_labels}{Non-negative integer specifying how many top species with
-the lowest p-values are labeled in each plot. At `topn_labels = 0`, no
-feature labels are shown. Default is `20`.}
+\item{topn_labels}{Non-negative numeric scalar specifying how many top
+features per contrast to label (default `20`).}
 
-\item{add_id_table}{Logical; whether to append identifier tables to the
-visualization output. Default is `TRUE`.}
+\item{add_id_table}{Logical; if `TRUE`, labels points by `Index` and adds an
+identifier lookup table via `geom_table()` (default `TRUE`).}
 
-\item{highlights}{Optional list or specification of entries to highlight.
-See also `filter_` expressions in `...`. Default is `NULL`.}
+\item{highlights}{Optional expression or list of length one evaluated against
+`dfw` to select highlighted features.}
 
-\item{grids}{Integer or integer vector selecting subset panels (grids) of
-contrasts within a group (for example, `grids = 2:3` skips the first
-grid). When `NULL`, all available grids are shown.}
+\item{grids}{Optional index or logical vector used to subset
+`contrast_groups`.}
 
-\item{is_subcellular}{Logical; whether volcano plots use subcellular
-annotation mode. Default is `FALSE`.}
+\item{is_subcellular}{Logical; if `TRUE`, annotates and subsets data using
+subcellular localization metadata (default `FALSE`).}
 
-\item{scale_log2r}{Logical; if TRUE, adjusts \code{log2FC} to the same scale
-of standard deviation across all samples. The default is TRUE. At
-\code{scale_log2r = NA}, the raw \code{log2FC} without normalization will
-be used.}
+\item{scale_log2r}{Logical; if `TRUE`, scales `log2` ratios in subcellular
+processing (default `TRUE`).}
 
-\item{impute_na}{Logical; if TRUE, data with the imputation of missing values
-will be used. The default is FALSE.}
+\item{impute_na}{Logical; if `TRUE`, passes imputed-NA state to subcellular
+processing (default `FALSE`).}
 
-\item{...}{`filter_` expressions for row subsetting (see [normPSM()]) and
-optional plotting arguments: `xco` (fold-change cutoffs; default `-1.2`
-and `1.2`), `yco` (p-value cutoff; default `0.05`), `width`, `height`,
-`nrow`, `xmin`, `xmax`, `ymin`, `ymax`, `x_label`, and `y_label`.}
+\item{...}{Additional arguments, including optional plot parameters (`xco`,
+`yco`, `title`, `x_label`, `y_label`, `nrow`, `xmin`, `xmax`, `ymin`,
+`ymax`, `width`, `height`) and options forwarded to `ggsave()`.}
+}
+\value{
+Invisibly returns the saved list of plot data and parameters.
 }
 \description{
-Volcano plots for all proteins or peptides in a data set
+Builds multi-contrast volcano plots across `contrast_groups`, optionally
+applying subcellular filtering and feature highlights, saves the plot and
+summary `.rds` output, and writes Venn summaries via `summ_venn()`.
 }

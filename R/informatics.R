@@ -751,7 +751,7 @@ info_anal <- function (id = "gene", id_gspa = "entrez", dat_dir = NULL,
              levels_ref_compartments = NULL, 
              col_subtype = NULL, levels_subtype = NULL, 
              tie_method = "none", # not used
-             type_supervision = "both", qt = .5, 
+             type_supervision = "both", transfer_svm = FALSE, qt = .5, 
              min_prob_co = .5, method_prob_co = "dynamic", threshold = .25, 
              make_plot = TRUE, theme = NULL, 
              ...) {
@@ -769,6 +769,7 @@ info_anal <- function (id = "gene", id_gspa = "entrez", dat_dir = NULL,
         col_cluster = "cluster", 
         dat_dir = dat_dir,
         type_supervision = type_supervision, 
+        transfer_svm = transfer_svm, 
         qt = qt, # .5 -> median
         min_prob_co = min_prob_co, 
         method_prob_co = method_prob_co, 

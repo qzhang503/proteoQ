@@ -61,8 +61,8 @@ levels_subtype <- "Acute_D2" # Need to match the value in 'label_scheme'
 levels_ref_compartments <- c(
   "Cytosol", "Endosome", "ER", "Golgi", "Nucleus", "Lysosome",
   "Mitochondrion", "Peroxisome", "PM", "Proteasome", "Ribosome",
-  "Centrosome", "P_body", "Stress_granule"
-) # "Chromatin",
+  "Centrosome", "Stress_granule"
+)
 
 if (FALSE) {
   data(list = paste0("subcell_", abbr_species))
@@ -74,7 +74,7 @@ colors_ref <- c(
   Centrosome = "#00BFFF", ER = "#377EB8", Mitochondrion = "#4DAF4A",
   Lysosome = "#FFFF33", Golgi = "#008080", PM = "#A65628",
   Proteasome = "#F781BF", Peroxisome = "#3A1188", Endosome = "#808000",
-  Ribosome = "#882255", P_body = "#99d8c9", Stress_granule = "#fee6ce"
+  Ribosome = "#882255", Stress_granule = "#fee6ce"
 )
 
 col_ref <- "location" # The column key in 'df_ref' encoding 'levels_ref_compartments'
@@ -84,6 +84,8 @@ df_ref <- load_ref_markers(
   col_ref = col_ref,
   levels_ref_compartments = levels_ref_compartments
 )
+
+df_ref <- df_ref |> dplyr::filter(!.data[["location"]] == "P_body")
 
 ## 3.3 Set up pseudo sample groups
 # (typically different to experimental groups with supervised learning)
@@ -95,7 +97,7 @@ levels_pseudo_group <-
 n_clust <- 16:36
 min_prot_n_peps <- 2
 
-## 4.1 Initial unsupervised classification
+## 4.1 Initial classification
 ## SVM classification to assess marker qualities
 classify_subcellular_supervised(
   id = id,
@@ -221,7 +223,6 @@ polygons <- list(
     Proteasome = list(x = c(-7, -4, -4, -7), y = c(2, 2, 3.5, 3.5)),
     Ribosome = list(x = c(-7, -4, -4, -7), y = c(-3, -3, -0.5, -0.5)),
     Centrosome = list(x = c(-4, 4, 4, -4), y = c(-4.5, -4.5, 0, 0)),
-    P_body = list(x = c(-5, -2, -2, -5), y = c(-3, -3, 3, 3)),
     Stress_granule = list(x = c(-6.5, -3, -3, -6.5), y = c(-3, -3, 1, 1))
   )
 )

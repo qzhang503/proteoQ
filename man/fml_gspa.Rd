@@ -124,7 +124,7 @@ require the fields of significance p-values, the \code{df} will be one of
 
 \item{is_subcellular}{Logical; is subcellular data or not.}
 
-\item{gsets}{The gene sets.}
+\item{gsets}{Named list or collection of gene sets keyed by term name.}
 
 \item{label_scheme_sub}{A data frame. Subset entries from \code{label_scheme}
 for selected samples.}

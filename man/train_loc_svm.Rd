@@ -15,7 +15,7 @@ train_loc_svm(
   col_fraction = NULL,
   filepath = NULL,
   ranges = list(cost = c(1, 10, 50, 100), gamma = c(0.01, 0.1, 0.5, 1)),
-  adjust_weights = TRUE,
+  adjust_weights = FALSE,
   use_cache = FALSE,
   seed = 42L,
   ...

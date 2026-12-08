@@ -29,8 +29,9 @@
 # calc_avgpep
 #
 # $funs.R
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # [1] "#  [2] \"find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)\""
-# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #  [2] "find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)"
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # [1] "#  [2] \"find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)\""
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # #  [2] "find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)"
+# # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # # find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)
 # # # # # # # # # # # # # # # # # # # # # # # # # # # # # find_mascot_psmraws <-function(filelist = NULL, dat_dir = NULL)
@@ -527,7 +528,7 @@
 # plotSubcellular
 # make_sub_location
 # calc_logit_mix
-# find_supervised_prob_co
+# find_gmm_prob_cutoff
 #   posterior_logit
 #     objective_func
 # threshold_subcell_by_int
@@ -696,7 +697,7 @@
 # find_fn_bases
 # find_fn_exts
 # check_dots
-# check_depreciated_args
+# check_deprecated_args
 # to_complete_cases
 # check_gset_nms
 # ok_existing_params
@@ -757,10 +758,12 @@
 # byfile_plotVolcano
 # subset_volcano_df
 # fullVolcano
+#   make_uid
 # summ_venn
 # plot_venn
 # gsVolcano
 # plot_gspa_volcano
+#   make_uid
 # plot_ibaq
 # pepVol
 # prnVol

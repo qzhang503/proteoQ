@@ -38,8 +38,8 @@ the formula(s) will match those used in \code{\link{pepSig}} or
 color-code enrichment terms on the top of heat maps. The default is NULL
 without column annotation.}
 
-\item{annot_colnames}{A character vector of replacement name(s) to
-\code{annot_cols}. The default is NULL without name replacement.}
+\item{annot_colnames}{Character vector of replacement column names for
+`annot_cols`. Default is `NULL`.}
 
 \item{annot_rows}{A character vector of column keys that can be found from
 \code{_essmeta.txt} . The values under the selected keys will be used to
