@@ -145,8 +145,8 @@ plotVolcano <- function(
   
   if (adjP) {
     df <- df |>
-      dplyr::select(-dplyr::contains("pVal")) |>
-      `names<-`(gsub("adjP", "pVal", names(.)))
+      dplyr::select(-dplyr::contains("pVal"))
+    names(df) <- gsub("adjP", "pVal", names(df))
   } else {
     df <- df |>
       dplyr::select(-dplyr::contains("adjP"))
@@ -673,32 +673,36 @@ byfile_plotVolcano <- function(
 #' @noRd
 subset_volcano_df <- function(x, df, keys = c("pVal", "adjP", "log2Ratio")) {
   if (missing(x) || !is.character(x) || length(x) != 1L || !nzchar(x)) {
-    stop("'x' must be a non-empty character scalar.")
+    stop("'x' must be a non-empty character scalar.", call. = FALSE)
   }
   
   if (missing(df) || is.null(df) || !is.data.frame(df)) {
-    stop("'df' must be a non-null data frame or tibble.")
+    stop("'df' must be a non-null data frame or tibble.", call. = FALSE)
   }
   
   if (!is.character(keys) || !length(keys)) {
-    stop("'keys' must be a non-empty character vector.")
+    stop("'keys' must be a non-empty character vector.", call. = FALSE)
   }
   
   nms <- names(df)
   suffix <- paste0(" (", x, ")")
   
   cols_list <- lapply(keys, function(key) {
-    grepl(paste0("^", stringr::str_escape(key)), nms) &
-      grepl(paste0(key, suffix), nms, fixed = TRUE)
+    grepl(paste0("^", stringr::str_escape(key), "\\s+\\("), nms) &
+      endsWith(nms, suffix)
   })
   sel_cols <- purrr::reduce(cols_list, `|`)
   
   if (!any(sel_cols)) {
-    stop(sprintf("No columns matched contrast '%s' for keys: %s", x, paste(keys, collapse = ", ")))
+    stop(
+      sprintf("No columns matched contrast '%s' for keys: %s", x, paste(keys, collapse = ", ")),
+      call. = FALSE
+    )
   }
   
-  dfa <- df[, sel_cols, drop = FALSE] |>
-    `colnames<-`(sub("\\s+\\([^()]*\\)$", "", names(.))) |>
+  dfa <- df[, sel_cols, drop = FALSE]
+  colnames(dfa) <- sub("\\s+\\(.*\\)$", "", names(dfa))
+  dfa <- dfa |>
     dplyr::mutate(Contrast = x)
   
   pat_i <- paste0("^(", paste(stringr::str_escape(keys), collapse = "|"), ")\\s+\\(")
