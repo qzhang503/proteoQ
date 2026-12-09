@@ -684,7 +684,7 @@ subset_volcano_df <- function(x, df, keys = c("pVal", "adjP", "log2Ratio")) {
     stop("'keys' must be a non-empty character vector.", call. = FALSE)
   }
   
-  nms <- names(df)
+  nms <- colnames(df)
   suffix <- paste0(" (", x, ")")
   
   cols_list <- lapply(keys, function(key) {
@@ -952,12 +952,12 @@ fullVolcano <- function(
   dfw_greater[["uid"]] <- make_uid(dfw_greater)
   dfw_less[["uid"]] <- make_uid(dfw_less)
   
-  dfw <- dfw |>
+  dfw_no_sig <- dfw |>
     dplyr::filter(!.data[["uid"]] %in% c(dfw_greater[["uid"]], dfw_less[["uid"]]))
   
   p <- ggplot() +
     geom_point(
-      data = dfw,
+      data = dfw_no_sig,
       mapping = aes(x = log2Ratio, y = -log10(pVal)),
       size = 1.5, fill = "#252525", color = "#252525", shape = 21,
       alpha = 0.2, stroke = 0.5
@@ -1090,6 +1090,8 @@ fullVolcano <- function(
   )
   
   saveRDS(out, file.path(filepath, fml_nm, paste0(fn_prefix, ".rds")))
+  saveRDS(out, file.path(filepath, fml_nm, "Protein_Volcano_default.rds"))
+  
   invisible(out)
 }
 
@@ -1651,7 +1653,7 @@ gsVolcano <- function(
 #' @param y_label Optional y-axis label expression or character string.
 #' @param theme Optional `ggplot2` theme object.
 #' @param use_gl_bg Logical; if `TRUE`, replaces background points with data
-#'   from `Protein_Volcano_Z.rds` when available (default `FALSE`).
+#'   from `Protein_Volcano_default.rds` when available (default `FALSE`).
 #' @param myPalette Character vector of length 2 giving colors for positive and
 #'   negative significant points (default `c("#377EB8", "#E41A1C")`).
 #' @param dots List of captured expressions (`rlang::enexprs(...)`) passed from
@@ -1870,6 +1872,7 @@ plot_gspa_volcano <- function(
   if (isTRUE(use_gl_bg)) {
     dat_dir <- get_gl_dat_dir()
     fi_gl <- file.path(dat_dir, "Protein", "Volcano", fml_nm, "Protein_Volcano_Z.rds")
+    fi_gl2 <- file.path(dat_dir, "Protein", "Volcano", fml_nm, "Protein_Volcano_default.rds")
     if (file.exists(fi_gl)) {
       res_gl <- readRDS(fi_gl)
       dfw_sub <- dplyr::bind_rows(
@@ -1877,8 +1880,15 @@ plot_gspa_volcano <- function(
         res_gl[["greater"]],
         res_gl[["less"]]
       )
+    } else if (file.exists(fi_gl2)) {
+      res_gl <- readRDS(fi_gl2)
+      dfw_sub <- dplyr::bind_rows(
+        res_gl[["data"]],
+        res_gl[["greater"]],
+        res_gl[["less"]]
+      )
     } else {
-      warning("Global background file not found: ", fi_gl)
+      warning("Global background file not found: ", fi_gl2)
     }
   }
   
