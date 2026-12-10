@@ -3929,13 +3929,13 @@ plot_umap <- function(
       
       if (max_poly > xmax) {
         warning(
-          "The maximum polygon value ", max_ploy, 
+          "The maximum polygon value ", max_poly, 
           " is greater than xmax = ", xmax)
       }
       
       if (max_poly > ymax) {
         warning(
-          "The maximum polygon value ", max_ploy, 
+          "The maximum polygon value ", max_poly, 
           " is greater than ymax = ", ymax)
       }
       
