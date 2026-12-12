@@ -19,6 +19,7 @@ plot_prnSubcell_UMAP(
   method_supervision = c("unsupervised", "supervised"),
   type_supervision = c("both", "sole"),
   col_pred = "sub_location",
+  show_multi_locations = FALSE,
   levels_pred = NULL,
   col_fraction = NULL,
   levels_fraction = NULL,
@@ -108,6 +109,8 @@ used to automatically determine the column key encoding subcellular
 locations when needed.}
 
 \item{col_pred}{Column key encoding predicted subcellular locations.}
+
+\item{show_multi_locations}{Logical; show multi subcellular locations or not.}
 
 \item{levels_pred}{Character vector specifying the factor levels of
 predictions.}

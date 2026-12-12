@@ -1584,7 +1584,8 @@ plotTrend_sub <- function(
     p <- ggplot2::ggplot(
       data = df,
       mapping = ggplot2::aes(
-        x = .data[["compartment"]],
+        # x = .data[["compartment"]],
+        x = .data[[col_fraction]],
         y = .data[["loc_score"]],
         group = .data[[id]]
       )

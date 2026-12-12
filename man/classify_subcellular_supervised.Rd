@@ -34,6 +34,7 @@ classify_subcellular_supervised(
   col_select = NULL,
   col_order = NULL,
   make_plot = FALSE,
+  theme = theme_classic(base_size = 11),
   seed = 42L,
   ...
 )
@@ -131,6 +132,8 @@ out rows with \code{NA} values.}
 \code{anal_prnTrend()}.}
 
 \item{make_plot}{Logical; whether to generate cluster probability plots.}
+
+\item{theme}{A theme for ggplot2.}
 
 \item{seed}{Integer random seed for reproducibility.}
 

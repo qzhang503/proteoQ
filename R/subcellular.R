@@ -361,13 +361,35 @@ make_sub_location <- function(
       df_fst[["is_first"]] <- NULL
       
       if (type_supervision == "sole") {
-        # Overwrite the 'sub_location' findings from unsupervised learning
+        # Add an indicator column of primary subcellular location
+        df_pri_loc <- df |> 
+          dplyr::select(dplyr::all_of(c(id, col_subtype, "purity", "sub_location"))) |>
+          dplyr::group_by(dplyr::across(dplyr::all_of(c(id, col_subtype)))) |>
+          dplyr::slice_max(order_by = purity, n = 1, with_ties = FALSE) |>
+          dplyr::ungroup() |>
+          dplyr::select(dplyr::all_of(c(id, col_subtype, "sub_location"))) |>
+          dplyr::mutate(is_pri_loc = TRUE)
+        
+        df <- df |>
+          dplyr::left_join(df_pri_loc, by = c(id, col_subtype, "sub_location")) |>
+          dplyr::mutate(is_pri_loc = dplyr::coalesce(.data[["is_pri_loc"]], FALSE))
+
+        # Update subcellular location columns
+        col_res <- paste0("sub_location_", type_supervision)
+        
+        message(
+          "SVM resutls -> 'sub_location'.\n", 
+          "Semi-supervised results -> '", col_res, "'."
+        )
+        
+        df[[col_res]] <- df[["sub_location"]]
         df[["sub_location"]] <- df_fst[["svm"]]
         readr::write_tsv(df, file.path(filepath, fn))
         
         return(df)
       }
       
+      # Suboptimal definition: it is simply NOT "sole"
       if (type_supervision == "both" && transfer_svm) {
         df[["from_svm"]] <- FALSE
         rows <- is.na(df[["sub_location"]]) & !is.na(df_fst[["svm"]])
@@ -397,6 +419,19 @@ make_sub_location <- function(
     
     rows <- df[["purity"]] < prob_co_new & !is.na(df[["sub_location"]])
     df[["sub_location"]][rows] <- NA_character_
+    
+    # Add an indicator column of primary subcellular location
+    df_pri_loc <- df |> 
+      dplyr::select(dplyr::all_of(c(id, col_subtype, "purity", "sub_location"))) |>
+      dplyr::group_by(dplyr::across(dplyr::all_of(c(id, col_subtype)))) |>
+      dplyr::slice_max(order_by = purity, n = 1, with_ties = FALSE) |>
+      dplyr::ungroup() |>
+      dplyr::select(dplyr::all_of(c(id, col_subtype, "sub_location"))) |>
+      dplyr::mutate(is_pri_loc = TRUE)
+    
+    df <- df |>
+      dplyr::left_join(df_pri_loc, by = c(id, col_subtype, "sub_location")) |>
+      dplyr::mutate(is_pri_loc = dplyr::coalesce(.data[["is_pri_loc"]], FALSE))
     
     readr::write_tsv(df, file.path(filepath, fn))
     
@@ -1015,14 +1050,28 @@ make_subcell_plot <- function(
     theme <- proteoq_trend_theme
   }
   
-  p <- ggplot2::ggplot(
-    df_med,
-    ggplot2::aes(
-      x = !!rlang::sym(col_x),
-      y = !!rlang::sym(col_y),
-      fill = !!rlang::sym(col_fraction)
+  # Pseudo fraction
+  is_pseudo_frac <- all(is.na(df_med[[col_fraction]]))
+  if (is_pseudo_frac) {
+    p <- ggplot2::ggplot(
+      df_med,
+      ggplot2::aes(
+        x = !!rlang::sym(col_x),
+        y = !!rlang::sym(col_y),
+      ), 
     )
-  ) +
+  } else {
+    p <- ggplot2::ggplot(
+      df_med,
+      ggplot2::aes(
+        x = !!rlang::sym(col_x),
+        y = !!rlang::sym(col_y),
+        fill = !!rlang::sym(col_fraction)
+      )
+    )
+  }
+  
+  p <- p +
     ggplot2::geom_col(position = ggplot2::position_dodge(width = 0.8), width = 0.7) +
     ggplot2::facet_wrap(
       ggplot2::vars(!!rlang::sym(col_cluster)),
@@ -1030,17 +1079,35 @@ make_subcell_plot <- function(
       scales = "free_y"
     ) +
     ggplot2::geom_hline(yintercept = 0, color = "grey50", linewidth = 0.4) +
-    # scale_fill_viridis_d(option = "plasma", end = 0.85) +
     ggplot2::scale_y_continuous(
       labels = scales::label_number(accuracy = 0.1),
       breaks = scales::breaks_width(0.2)
-    ) +
+    ) 
+  
+  if (is_pseudo_frac) {
+    p <- p +
+      ggplot2::labs(
+        x = NULL,
+        y = "Score",
+      )
+  } else {
+    p <- p +
+      ggplot2::labs(
+        x = NULL,
+        y = "Score",
+        fill = col_fraction
+      ) +
+      theme
+  }
+  
+  p <- p + theme
+
+  p <- p +
     ggplot2::labs(
       x = NULL,
       y = "Score",
       fill = col_fraction
     ) +
-    # theme_classic(base_size = 11) +
     theme
   
   if (length(color_fractions)) {
@@ -2617,6 +2684,7 @@ join_subcell_group <- function(
 #' @param col_order Optional column ordering specification passed to
 #'   \code{anal_prnTrend()}.
 #' @param make_plot Logical; whether to generate cluster probability plots.
+#' @param theme A theme for ggplot2. 
 #' @param seed Integer random seed for reproducibility.
 #' @param ... Additional arguments passed to internal routines (e.g.,
 #'   \code{use_cache}).
@@ -2654,6 +2722,7 @@ classify_subcellular_supervised <- function(
     col_select = NULL,
     col_order = NULL,
     make_plot = FALSE,
+    theme = theme_classic(base_size = 11), 
     seed = 42L,
     # use_cache = FALSE,
     ...) {
@@ -2750,7 +2819,7 @@ classify_subcellular_supervised <- function(
     levels_ref_compartments = levels_ref_compartments,
     u_subtypes = u_subtypes,
     n_clust = n_clust,
-    type_supervision = type_supervision,
+    type_supervision = type_supervision, # Not used
     ranges = ranges,
     adjust_weights = adjust_weights,
     use_cache = use_cache,
@@ -2771,6 +2840,7 @@ classify_subcellular_supervised <- function(
   }
   
   ### (3) Classify SVM probabilities (unsupervised)
+  # 
   # ans_cl: list by 'sub_types'
   #  list of data frames by 'n_clust'
   # Not `mapply` since 'u_subtypes' can be NULL
@@ -2817,7 +2887,7 @@ classify_subcellular_supervised <- function(
     is_pseudo_fraction = is_pseudo_fraction
   )
   
-  ### (5) Classify subcellular compartments by median statistics
+  ### (5) Classify subcellular compartments by 75% quantile (default) statistics
   if (is.na(min_prob_co)) {
     min_prob_co <- if (length(u_fracs)) min(2 / length(u_fracs), 0.5) else 0.5
   }
@@ -2847,30 +2917,32 @@ classify_subcellular_supervised <- function(
   
   ### (6) Optional: Plot clusters of SVM probabilities
   if (make_plot) {
-    plotTrend(
-      id = id,
-      dat_dir = dat_dir,
-      col_group = NULL,
-      col_order = NULL,
-      label_scheme_sub = NULL,
-      anal_type = "svmProb",
-      pat = "svmProb_[ONZ]_.*nclust\\d+\\_{0,1}.*\\.tsv$",
-      ext = "tsv",
-      n_clust = n_clust,
-      panel_ids = NULL,
-      show_panel_ids = TRUE,
-      group_data_by = "ratio",
-      scale_log2r = TRUE,
-      complete_cases = FALSE,
-      impute_na = FALSE,
-      df2 = NULL,
-      filepath = filepath,
-      filename = "Protein_svmProb_line_Z.png",
-      theme = NULL,
-      ncol = 6,
-      ymin = 0,
-      ymax = 1,
-      limitsize = FALSE
+    try(
+      plotTrend(
+        id = id,
+        dat_dir = dat_dir,
+        col_group = NULL,
+        col_order = NULL,
+        label_scheme_sub = NULL,
+        anal_type = "svmProb",
+        pat = "svmProb_[ONZ]_.*nclust\\d+\\_{0,1}.*\\.tsv$",
+        ext = "tsv",
+        n_clust = n_clust,
+        panel_ids = NULL,
+        show_panel_ids = TRUE,
+        group_data_by = "ratio",
+        scale_log2r = TRUE,
+        complete_cases = FALSE,
+        impute_na = FALSE,
+        df2 = NULL,
+        filepath = filepath,
+        filename = "Protein_svmProb_line_Z.png",
+        theme = theme,
+        ncol = 6,
+        ymin = 0,
+        ymax = 1,
+        limitsize = FALSE
+      )
     )
   }
 }
@@ -3118,6 +3190,7 @@ check_subcell <- function(
 #' @param col_pred Column key encoding predicted subcellular locations.
 #' @param levels_pred Character vector specifying the factor levels of
 #'   predictions.
+#' @param show_multi_locations Logical; show multi subcellular locations or not.
 #' @param col_fraction Column key in metadata for subcellular fractions.
 #' @param levels_fraction Factor levels of subcellular fractions or
 #'   compartments.
@@ -3182,6 +3255,7 @@ plot_prnSubcell_UMAP <- function(
     method_supervision = c("unsupervised", "supervised"),
     type_supervision = c("both", "sole"),
     col_pred = "sub_location",
+    show_multi_locations= FALSE, 
     levels_pred = NULL,
     col_fraction = NULL,
     levels_fraction = NULL,
@@ -3336,13 +3410,21 @@ plot_prnSubcell_UMAP <- function(
   }
   
   # Note: overrule the supplied 'col_pred = sub_location'
-  if (method_supervision == "supervised") {
+  df <- df |>
+    dplyr::group_by(dplyr::across(dplyr::all_of(c(id, col_subtype))))
+  
+  if (show_multi_locations) {
     df <- df |>
-      dplyr::group_by(
-        dplyr::across(dplyr::all_of(c(id, col_subtype)))) |>
-      dplyr::slice_max(order_by = purity, n = 1, with_ties = FALSE) |>
-      dplyr::ungroup()
-  } else if (method_supervision == "unsupervised") {
+      dplyr::filter(!is.na(.data[["sub_location"]]))
+  } else {
+    df <- df |>
+      dplyr::slice_max(order_by = purity, n = 1, with_ties = FALSE)
+  }
+  
+  df <- df |>
+    dplyr::ungroup()
+  
+  if (method_supervision == "unsupervised") {
     if (!is.null(levels_pred)) {
       df <- df |>
         dplyr::filter(.data[[col_pred]] %in% levels_pred)
@@ -3850,7 +3932,6 @@ plot_umap <- function(
     col_ref = c("location", "location_slim3"),
     levels_ref_compartments = NULL,
     colors_ref = NULL,
-    # write_tetherome_res = TRUE,
     filepath = NULL,
     fn_prefix = NULL,
     fn_suffix = "png",
